@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}跨倉調撥{% endblock %}
+{% block content %}
+<header class="page-top">
+  <div><h1>跨倉調撥</h1><p class="subtitle">查詢調撥單與各倉的入出庫紀錄。</p></div>
+  {% if perms.inventory.add_transfer %}<a class="button primary" href="{% url 'transfer-create' %}">＋ 新增調撥</a>{% endif %}
+</header>
+{% include 'inventory/stock_tabs.html' %}
+<section class="panel">
+  <div class="panel-top"><h2>調撥單一覽</h2></div>
+  {% if page.object_list %}
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">調撥單號</th><th scope="col">商品</th><th scope="col">來源倉</th><th scope="col">目的倉</th><th scope="col" class="number">數量</th><th scope="col">過帳時間</th></tr></thead>
+    <tbody>{% for transfer in page %}
+      <tr><td><a href="{% url 'transfer-detail' transfer.pk %}">{{ transfer.number }}</a></td><td>{{ transfer.product }}</td><td>{{ transfer.source }}</td><td>{{ transfer.destination }}</td><td class="number">{{ transfer.quantity }} {{ transfer.product.unit }}</td><td>{{ transfer.created_at|date:'Y/m/d H:i' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty"><strong>目前沒有調撥紀錄</strong></div>{% endif %}
+  {% include 'inventory/pagination.html' %}
+</section>
+{% endblock %}

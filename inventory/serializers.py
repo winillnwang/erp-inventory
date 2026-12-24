@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Warehouse
+from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Transfer, Warehouse
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -9,7 +9,10 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = ("id", "sku", "name", "unit", "minimum")
 
     def validate_sku(self, value):
-        if Product.objects.filter(sku__iexact=value).exists():
+        duplicates = Product.objects.filter(sku__iexact=value)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
             raise serializers.ValidationError("商品編號已存在。")
         return value
 
@@ -20,7 +23,12 @@ class PartnerSerializer(serializers.ModelSerializer):
         fields = ("id", "kind", "name", "contact")
 
     def validate(self, attrs):
-        if Partner.objects.filter(kind=attrs["kind"], name__iexact=attrs["name"]).exists():
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        name = attrs.get("name", getattr(self.instance, "name", None))
+        duplicates = Partner.objects.filter(kind=kind, name__iexact=name)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
             raise serializers.ValidationError("同類型的往來對象名稱已存在。")
         return attrs
 
@@ -31,7 +39,10 @@ class WarehouseSerializer(serializers.ModelSerializer):
         fields = ("id", "name")
 
     def validate_name(self, value):
-        if Warehouse.objects.filter(name__iexact=value).exists():
+        duplicates = Warehouse.objects.filter(name__iexact=value)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
             raise serializers.ValidationError("倉庫名稱已存在。")
         return value
 
@@ -50,8 +61,8 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ("id", "number", "kind", "partner", "warehouse", "note", "created_at", "created_by", "lines")
-        read_only_fields = ("id", "created_at", "created_by")
+        fields = ("id", "number", "kind", "partner", "warehouse", "note", "created_at", "created_by", "closed_at", "closed_by", "close_note", "lines")
+        read_only_fields = ("id", "created_at", "created_by", "closed_at", "closed_by", "close_note")
 
 
 class PostingLineSerializer(serializers.Serializer):
@@ -69,6 +80,22 @@ class PostingSerializer(serializers.Serializer):
         if len(quantities) != len(rows):
             raise serializers.ValidationError("過帳明細不可重複。")
         return quantities
+
+
+class OrderCloseSerializer(serializers.Serializer):
+    note = serializers.CharField(max_length=300)
+
+
+class TransferSerializer(serializers.ModelSerializer):
+    number = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Transfer
+        fields = (
+            "id", "number", "product", "source", "destination", "quantity", "note",
+            "created_at", "created_by",
+        )
+        read_only_fields = ("id", "number", "created_at", "created_by")
 
 
 class StockEntrySerializer(serializers.Serializer):
@@ -94,6 +121,6 @@ class MovementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Movement
         fields = (
-            "id", "kind", "product", "warehouse", "order", "line", "delta", "resulting_quantity",
+            "id", "kind", "product", "warehouse", "order", "line", "transfer", "delta", "resulting_quantity",
             "note", "created_by", "created_at",
         )

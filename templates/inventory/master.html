@@ -14,11 +14,13 @@
   {% if section == 'products' %}<th scope="col">商品編號</th><th scope="col">商品名稱</th><th scope="col">單位</th><th scope="col" class="number">安全庫存</th>
   {% elif section == 'partners' %}<th scope="col">名稱</th><th scope="col">類型</th><th scope="col">聯絡資訊</th>
   {% else %}<th scope="col">倉庫名稱</th>{% endif %}
+{% if can_edit %}<th scope="col">作業</th>{% endif %}
 </tr></thead><tbody>
 {% for item in page %}<tr>
   {% if section == 'products' %}<td>{{ item.sku }}</td><td>{{ item.name }}</td><td>{{ item.unit }}</td><td class="number">{{ item.minimum }}</td>
   {% elif section == 'partners' %}<td>{{ item.name }}</td><td>{{ item.get_kind_display }}</td><td class="wrap">{{ item.contact|default:"—" }}</td>
   {% else %}<td>{{ item.name }}</td>{% endif %}
+{% if can_edit %}<td><a class="button compact" href="{% url 'master-edit' section item.pk %}">編輯</a></td>{% endif %}
 </tr>{% endfor %}</tbody></table></div>
 {% else %}<div class="empty"><strong>尚無{{ title }}資料</strong></div>{% endif %}
 {% include 'inventory/pagination.html' %}</section>

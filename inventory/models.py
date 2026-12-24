@@ -59,10 +59,24 @@ class Order(models.Model):
     note = models.CharField("備註", max_length=300, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT)
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
+    closed_at = models.DateTimeField("結單時間", null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True, related_name="closed_erp_orders"
+    )
+    close_note = models.CharField("結單原因", max_length=300, blank=True)
 
     class Meta:
         ordering = ["-id"]
         indexes = [models.Index(fields=["kind", "-id"], name="order_kind_id_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(closed_at__isnull=True, closed_by__isnull=True, close_note="")
+                    | (models.Q(closed_at__isnull=False, closed_by__isnull=False) & ~models.Q(close_note=""))
+                ),
+                name="order_closure_audit",
+            ),
+        ]
         permissions = [
             ("create_purchase_order", "Can create purchase orders"),
             ("create_sale_order", "Can create sales orders"),
@@ -127,6 +141,29 @@ class StockBalance(models.Model):
         ]
 
 
+class Transfer(models.Model):
+    product = models.ForeignKey(Product, models.PROTECT, verbose_name="商品")
+    source = models.ForeignKey(Warehouse, models.PROTECT, related_name="outgoing_transfers", verbose_name="來源倉")
+    destination = models.ForeignKey(Warehouse, models.PROTECT, related_name="incoming_transfers", verbose_name="目的倉")
+    quantity = models.PositiveIntegerField("調撥數量", validators=[MinValueValidator(1)])
+    note = models.CharField("調撥原因", max_length=300)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT)
+    created_at = models.DateTimeField("過帳時間", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0) & ~models.Q(source=models.F("destination")),
+                name="transfer_positive_distinct_warehouses",
+            )
+        ]
+
+    @property
+    def number(self):
+        return f"TR-{self.pk:06}"
+
+
 class Movement(models.Model):
     class Kind(models.TextChoices):
         RECEIPT = "receipt", "採購收貨"
@@ -135,9 +172,12 @@ class Movement(models.Model):
         SALES_RETURN = "sales_return", "銷售退貨"
         OPENING = "opening", "期初庫存"
         ADJUSTMENT = "adjustment", "盤點調整"
+        TRANSFER_OUT = "transfer_out", "調撥出庫"
+        TRANSFER_IN = "transfer_in", "調撥入庫"
 
     balance = models.ForeignKey(StockBalance, models.PROTECT, related_name="movements")
     line = models.ForeignKey(OrderLine, models.PROTECT, null=True, blank=True, related_name="movements")
+    transfer = models.ForeignKey(Transfer, models.PROTECT, null=True, blank=True, related_name="movements")
     kind = models.CharField("異動類型", max_length=20, choices=Kind.choices)
     delta = models.BigIntegerField("異動數量")
     resulting_quantity = models.PositiveBigIntegerField("異動後庫存")
@@ -151,11 +191,17 @@ class Movement(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    models.Q(kind__in=["receipt", "sales_return"], line__isnull=False, delta__gt=0)
-                    | models.Q(kind__in=["shipment", "purchase_return"], line__isnull=False, delta__lt=0)
-                    | models.Q(kind="opening", line__isnull=True, delta__gt=0)
-                    | (models.Q(kind="adjustment", line__isnull=True) & ~models.Q(delta=0))
+                    models.Q(kind__in=["receipt", "sales_return"], line__isnull=False, transfer__isnull=True, delta__gt=0)
+                    | models.Q(kind__in=["shipment", "purchase_return"], line__isnull=False, transfer__isnull=True, delta__lt=0)
+                    | models.Q(kind="opening", line__isnull=True, transfer__isnull=True, delta__gt=0)
+                    | (models.Q(kind="adjustment", line__isnull=True, transfer__isnull=True) & ~models.Q(delta=0))
+                    | models.Q(kind="transfer_out", line__isnull=True, transfer__isnull=False, delta__lt=0)
+                    | models.Q(kind="transfer_in", line__isnull=True, transfer__isnull=False, delta__gt=0)
                 ),
                 name="movement_source_and_direction",
+            ),
+            models.UniqueConstraint(
+                fields=["transfer", "kind"], condition=models.Q(transfer__isnull=False),
+                name="transfer_single_movement_per_direction",
             ),
         ]

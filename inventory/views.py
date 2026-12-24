@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from . import forms, services
-from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Warehouse
+from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Transfer, Warehouse
 
 def erp_access(view):
     return login_required(permission_required("inventory.view_product", raise_exception=True)(view))
@@ -31,7 +31,7 @@ def order_kind(kind):
 def orders_with_status():
     pending = OrderLine.objects.filter(order_id=OuterRef("pk"), quantity__gt=F("fulfilled"))
     fulfilled = OrderLine.objects.filter(order_id=OuterRef("pk"), fulfilled__gt=0)
-    return Order.objects.select_related("partner", "warehouse").annotate(
+    return Order.objects.select_related("partner", "warehouse", "closed_by").annotate(
         pending=Exists(pending), has_fulfilled=Exists(fulfilled),
     )
 
@@ -48,7 +48,7 @@ def stock_products(warehouse=None):
 
 def movement_log():
     return Movement.objects.select_related(
-        "balance__product", "balance__warehouse", "line__order", "created_by"
+        "balance__product", "balance__warehouse", "line__order", "created_by", "transfer"
     )
 
 
@@ -62,8 +62,8 @@ def dashboard(request):
     low_stock = stock_products().filter(on_hand__lt=F("minimum"))
     return render(request, "inventory/dashboard.html", {
         "active": "dashboard", "products": Product.objects.count(),
-        "pending_purchase": orders.filter(kind=Order.Kind.PURCHASE, pending=True).count(),
-        "pending_sale": orders.filter(kind=Order.Kind.SALE, pending=True).count(),
+        "pending_purchase": orders.filter(kind=Order.Kind.PURCHASE, pending=True, closed_at__isnull=True).count(),
+        "pending_sale": orders.filter(kind=Order.Kind.SALE, pending=True, closed_at__isnull=True).count(),
         "low_count": low_stock.count(), "low_stock": low_stock[:6], "recent": orders[:6],
     })
 
@@ -80,7 +80,7 @@ def order_list(request, kind):
             filters |= Q(pk=int(number))
         orders = orders.filter(filters)
     if request.GET.get("pending") == "1":
-        orders = orders.filter(pending=True)
+        orders = orders.filter(pending=True, closed_at__isnull=True)
     return render(request, "inventory/orders.html", {
         "active": kind, "kind": kind, "page": paginate(request, orders), "search": search,
         "can_create": request.user.has_perm(services.create_permission(kind)),
@@ -121,6 +121,9 @@ def order_detail(request, pk):
     return render(request, "inventory/order_detail.html", {
         "active": order.kind, "order": order, "lines": lines,
         "can_return": any(line.returnable for line in lines),
+        "can_close": order.pending and not order.closed_at and request.user.has_perm(
+            services.create_permission(order.kind)
+        ),
         "total": sum(line.subtotal for line in lines),
         "movements": movement_log().filter(line__order=order),
     })
@@ -135,7 +138,10 @@ def order_posting(request, pk, mode):
         raise Http404
     title = posting[0].label
     data = request.POST if request.method == "POST" else None
-    form = forms.PostingForm(data, lines=order.lines.select_related("product"), mode=mode)
+    lines = order.lines.select_related("product")
+    if order.closed_at and mode == "fulfill":
+        lines = lines.none()
+    form = forms.PostingForm(data, lines=lines, mode=mode)
     if request.method == "POST" and form.is_valid():
         try:
             services.post_order(
@@ -152,6 +158,63 @@ def order_posting(request, pk, mode):
         "form": form, "back": reverse("order-detail", args=[order.pk]),
         "submit": "確認過帳" if form.line_ids else None,
         "hint": "" if form.line_ids else "目前沒有可過帳的明細。",
+    })
+
+
+@erp_access
+def order_close(request, pk):
+    order = get_object_or_404(orders_with_status(), pk=pk)
+    require_access(request.user, services.create_permission(order.kind))
+    form = forms.OrderCloseForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.close_order(order=order, user=request.user, **form.cleaned_data)
+        except services.InventoryError as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, f"{order.number} 已結單。")
+            return redirect("order-detail", pk=order.pk)
+    return render(request, "inventory/form.html", {
+        "active": order.kind, "title": "結束未完成數量", "subtitle": order.number,
+        "form": form, "back": reverse("order-detail", args=[order.pk]),
+        "submit": "確認結單" if order.pending and not order.closed_at else None,
+        "hint": "結單後停止收貨或出貨，已過帳品項仍可退貨。",
+    })
+
+
+@erp_access
+def transfer_list(request):
+    transfers = Transfer.objects.select_related("product", "source", "destination")
+    return render(request, "inventory/transfers.html", {
+        "active": "stock", "page": paginate(request, transfers),
+    })
+
+
+@erp_access
+def transfer_create(request):
+    require_access(request.user, "inventory.add_transfer")
+    form = forms.TransferForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            transfer = services.transfer_stock(user=request.user, **form.cleaned_data)
+        except services.InventoryError as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, f"{transfer.number} 已過帳。")
+            return redirect("transfer-detail", pk=transfer.pk)
+    return render(request, "inventory/form.html", {
+        "active": "stock", "title": "新增跨倉調撥", "form": form,
+        "back": reverse("transfer-list"), "submit": "確認過帳",
+    })
+
+
+@erp_access
+def transfer_detail(request, pk):
+    transfer = get_object_or_404(
+        Transfer.objects.select_related("product", "source", "destination", "created_by"), pk=pk
+    )
+    return render(request, "inventory/transfer_detail.html", {
+        "active": "stock", "transfer": transfer, "movements": movement_log().filter(transfer=transfer),
     })
 
 
@@ -226,27 +289,43 @@ def master_list(request, section):
     return render(request, "inventory/master.html", {
         "active": "master", "section": section, "title": title,
         "can_create": request.user.has_perm(f"inventory.add_{model._meta.model_name}"),
+        "can_edit": request.user.has_perm(f"inventory.change_{model._meta.model_name}"),
         "page": paginate(request, model.objects.all()),
     })
 
 
 @erp_access
+def master_edit(request, section, pk):
+    return master_form(request, section, pk=pk)
+
+
+@erp_access
 def master_create(request, section):
+    return master_form(request, section)
+
+
+def master_form(request, section, pk=None):
     try:
         title, model, form_type = MASTER_FORMS[section]
     except KeyError as error:
         raise Http404 from error
-    require_access(request.user, f"inventory.add_{model._meta.model_name}")
-    form = form_type(request.POST if request.method == "POST" else None)
+    permission = "change" if pk is not None else "add"
+    require_access(request.user, f"inventory.{permission}_{model._meta.model_name}")
+    instance = get_object_or_404(model, pk=pk) if pk is not None else None
+    action = "編輯" if instance else "新增"
+    form = form_type(request.POST if request.method == "POST" else None, instance=instance)
+    if instance:
+        for name in getattr(form_type, "immutable_fields", ()):
+            form.fields[name].disabled = True
     if request.method == "POST" and form.is_valid():
         try:
             form.save()
         except IntegrityError:
             form.add_error(None, "資料與現有紀錄重複。")
         else:
-            messages.success(request, f"{title}已建立。")
+            messages.success(request, f"{title}已儲存。")
             return redirect("master-list", section=section)
     return render(request, "inventory/form.html", {
-        "active": "master", "title": f"新增{title}", "form": form, "submit": "儲存",
+        "active": "master", "title": f"{action}{title}", "form": form, "submit": "儲存",
         "back": reverse("master-list", args=[section]),
     })

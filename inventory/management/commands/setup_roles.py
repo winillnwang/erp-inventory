@@ -9,10 +9,13 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         roles = {
-            "主檔管理": ["add_product", "add_partner", "add_warehouse"],
+            "主檔管理": [
+                "add_product", "add_partner", "add_warehouse",
+                "change_product", "change_partner", "change_warehouse",
+            ],
             "採購人員": ["create_purchase_order"],
             "業務人員": ["create_sale_order"],
-            "倉管人員": ["post_order", "adjust_stock"],
+            "倉管人員": ["post_order", "adjust_stock", "add_transfer"],
             "唯讀查詢": [],
         }
         for role, codenames in roles.items():

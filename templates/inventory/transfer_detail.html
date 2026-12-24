@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}{{ transfer.number }}{% endblock %}
+{% block content %}
+<header class="page-top">
+  <div>
+    <a class="back" href="{% url 'transfer-list' %}">← 調撥單一覽</a>
+    <h1>{{ transfer.number }}</h1>
+    <p class="subtitle">{{ transfer.source }} → {{ transfer.destination }} · {{ transfer.product }} · {{ transfer.quantity }} {{ transfer.product.unit }}</p>
+  </div>
+</header>
+<section class="panel">
+  <div class="panel-top"><h2>調撥過帳紀錄</h2><span class="tag good">已過帳</span></div>
+  {% include 'inventory/movement_table.html' %}
+</section>
+{% endblock %}

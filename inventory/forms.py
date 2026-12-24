@@ -1,17 +1,21 @@
 from django import forms
 from django.forms import formset_factory
 
-from .models import Movement, Order, OrderLine, Partner, Product, Warehouse
+from .models import Movement, Order, OrderLine, Partner, Product, Transfer, Warehouse
 from .services import available_to_post
 
 
 class ProductForm(forms.ModelForm):
+    immutable_fields = ("sku", "unit")
+
     class Meta:
         model = Product
         fields = ("sku", "name", "unit", "minimum")
 
 
 class PartnerForm(forms.ModelForm):
+    immutable_fields = ("kind",)
+
     class Meta:
         model = Partner
         fields = ("kind", "name", "contact")
@@ -67,6 +71,16 @@ class PostingForm(forms.Form):
             for key, line_id in self.line_ids.items()
             if self.cleaned_data[key]
         }
+
+
+class OrderCloseForm(forms.Form):
+    note = forms.CharField(label="結單原因", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class TransferForm(forms.ModelForm):
+    class Meta:
+        model = Transfer
+        fields = ("product", "source", "destination", "quantity", "note")
 
 
 class StockEntryForm(forms.Form):

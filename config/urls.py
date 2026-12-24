@@ -14,6 +14,7 @@ router.register("warehouses", api.WarehouseViewSet)
 router.register("orders", api.OrderViewSet)
 router.register("balances", api.BalanceViewSet)
 router.register("movements", api.MovementViewSet)
+router.register("transfers", api.TransferViewSet)
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -24,11 +25,16 @@ urlpatterns = [
     path("orders/new/<str:kind>/", views.order_create, name="order-create"),
     path("orders/<int:pk>/", views.order_detail, name="order-detail"),
     path("orders/<int:pk>/post/<str:mode>/", views.order_posting, name="order-post-form"),
+    path("orders/<int:pk>/close/", views.order_close, name="order-close-form"),
     path("stock/", views.stock_list, name="stock-list"),
+    path("stock/transfers/", views.transfer_list, name="transfer-list"),
+    path("stock/transfers/new/", views.transfer_create, name="transfer-create"),
+    path("stock/transfers/<int:pk>/", views.transfer_detail, name="transfer-detail"),
     path("stock/movements/", views.movement_list, name="movement-list"),
     path("stock/entry/<int:product_id>/<int:warehouse_id>/", views.stock_entry, name="stock-entry"),
     path("master/<str:section>/", views.master_list, name="master-list"),
     path("master/<str:section>/new/", views.master_create, name="master-create"),
+    path("master/<str:section>/<int:pk>/edit/", views.master_edit, name="master-edit"),
     path("api/token/", TokenObtainPairView.as_view(), name="token-obtain"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

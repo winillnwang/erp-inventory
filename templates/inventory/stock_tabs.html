@@ -1,4 +1,5 @@
 <nav class="tabs" aria-label="庫存作業">
   <a href="{% url 'stock-list' %}" {% if request.resolver_match.url_name == 'stock-list' %}aria-current="page"{% endif %}>現有庫存</a>
   <a href="{% url 'movement-list' %}" {% if request.resolver_match.url_name == 'movement-list' %}aria-current="page"{% endif %}>異動紀錄</a>
+  <a href="{% url 'transfer-list' %}" {% if request.resolver_match.url_name == 'transfer-list' %}aria-current="page"{% endif %}>跨倉調撥</a>
 </nav>

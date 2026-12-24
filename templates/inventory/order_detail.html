@@ -4,9 +4,10 @@
 <header class="page-top"><div><a class="back" href="{% url 'order-list' order.kind %}">← {{ order.get_kind_display }}一覽</a>
 <h1>{{ order.number }}</h1><p class="subtitle">{{ order.partner }} · {{ order.warehouse }} · {{ order.created_at|date:'Y/m/d H:i' }}</p></div>
 <div class="actions">
+{% if can_close %}<a class="button" href="{% url 'order-close-form' order.pk %}">結束未完成數量</a>{% endif %}
 {% if perms.inventory.post_order %}
   {% if can_return %}<a class="button" href="{% url 'order-post-form' order.pk 'return' %}">登錄退貨</a>{% endif %}
-  {% if order.pending %}<a class="button primary" href="{% url 'order-post-form' order.pk 'fulfill' %}">{% if order.kind == 'purchase' %}登錄收貨{% else %}登錄出貨{% endif %}</a>{% endif %}
+  {% if order.pending and not order.closed_at %}<a class="button primary" href="{% url 'order-post-form' order.pk 'fulfill' %}">{% if order.kind == 'purchase' %}登錄收貨{% else %}登錄出貨{% endif %}</a>{% endif %}
 {% endif %}</div></header>
 <section class="panel"><div class="panel-top"><h2>商品明細</h2>{% include 'inventory/status.html' %}</div>
 <div class="table-scroll"><table><thead><tr>
@@ -15,6 +16,7 @@
 {% for line in lines %}<tr><td>{{ line.product.name }}<small>{{ line.product.sku }}</small></td><td class="number">{{ line.quantity }} {{ line.product.unit }}</td><td class="number">{{ line.fulfilled }}</td><td class="number">{{ line.returned }}</td><td class="number">{{ line.unit_price }}</td><td class="number">{{ line.subtotal }}</td></tr>{% endfor %}
 </tbody><tfoot><tr><th scope="row" colspan="5" class="number">合計（TWD）</th><td class="number">{{ total }}</td></tr></tfoot></table></div>
 {% if order.note %}<p class="panel-note">{{ order.note }}</p>{% endif %}
+{% if order.closed_at %}<p class="panel-note"><strong>結單紀錄</strong> · {{ order.closed_by }} · {{ order.closed_at|date:'Y/m/d H:i' }}<br>{{ order.close_note }}</p>{% endif %}
 </section>
 <section class="panel"><div class="panel-top"><h2>過帳紀錄</h2></div>
 {% include 'inventory/movement_table.html' %}</section>

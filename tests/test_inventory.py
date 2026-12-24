@@ -1,10 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from django.contrib.auth.models import Group
 from django.core.management import call_command
+from django.db import close_old_connections
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from inventory.models import Movement, Order, Partner, Product, StockBalance, Warehouse
+from inventory.models import Movement, Order, Partner, Product, StockBalance, Transfer, Warehouse
+from inventory.services import InventoryError, post_order
 
 pytestmark = pytest.mark.django_db
 
@@ -157,3 +162,100 @@ def test_validation_prevents_duplicate_products_and_wrong_partner(api, masters):
     assert api.post(endpoint, payload, format="json").status_code == 400
     assert not Order.objects.exists()
     assert api.post("/api/products/", {"sku": product.sku.lower(), "name": "重複"}, format="json").status_code == 400
+
+
+def test_transfer_posting_is_atomic_and_traceable(api, client, operator, masters):
+    product, source = masters["product"], masters["warehouse"]
+    destination = Warehouse.objects.create(name="門市")
+    StockBalance.objects.create(product=product, warehouse=source, quantity=5)
+    payload = {"product": product.pk, "source": source.pk, "destination": destination.pk,
+               "quantity": 7, "note": "門市補貨"}
+    assert api.post("/api/transfers/", payload, format="json").status_code == 400
+    assert not Transfer.objects.exists()
+    assert not Movement.objects.exists()
+    assert not StockBalance.objects.filter(warehouse=destination).exists()
+    payload["quantity"] = 3
+    assert api.post("/api/transfers/", dict(payload, destination=source.pk), format="json").status_code == 400
+    result = api.post("/api/transfers/", payload, format="json")
+    assert result.status_code == 201, result.data
+    transfer = Transfer.objects.get()
+    assert list(transfer.movements.order_by("id").values_list("delta", flat=True)) == [-3, 3]
+    assert StockBalance.objects.get(warehouse=source).quantity == 2
+    assert StockBalance.objects.get(warehouse=destination).quantity == 3
+    client.force_login(operator)
+    for path in (reverse("transfer-list"), reverse("transfer-create"), reverse("transfer-detail", args=[transfer.pk])):
+        assert client.get(path).status_code == 200
+
+
+def test_partial_order_can_be_closed_without_preventing_existing_returns(api, client, operator, masters):
+    order = add_order(api, masters, "purchase", [(masters["product"], 8)])
+    line = order["lines"][0]["id"]
+    assert post(api, order, "fulfill", [(line, 4)]).status_code == 201
+    client.force_login(operator)
+    assert client.get(reverse("order-close-form", args=[order["id"]])).status_code == 200
+    endpoint = f"/api/orders/{order['id']}/close/"
+    assert api.post(endpoint, {"note": ""}, format="json").status_code == 400
+    closed = api.post(endpoint, {"note": "供應商停產"}, format="json")
+    assert closed.status_code == 200
+    assert closed.data["closed_by"] == operator.pk
+    assert api.post(endpoint, {"note": "重複結單"}, format="json").status_code == 400
+    assert post(api, order, "fulfill", [(line, 1)]).status_code == 400
+    assert post(api, order, "return", [(line, 1)]).status_code == 201
+    assert StockBalance.objects.get().quantity == 3
+    assert not client.get("/orders/list/purchase/?pending=1").context["page"].object_list
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_shipments_cannot_spend_the_same_stock(api, operator, masters):
+    product, warehouse = masters["product"], masters["warehouse"]
+    StockBalance.objects.create(product=product, warehouse=warehouse, quantity=5)
+    orders = [add_order(api, masters, "sale", [(product, 4)]) for _ in range(2)]
+    start = Barrier(2)
+
+    def ship(data):
+        try:
+            order = Order.objects.get(pk=data["id"])
+            start.wait(timeout=10)
+            post_order(
+                order=order, mode="fulfill", quantities={data["lines"][0]["id"]: 4},
+                note="", user=operator,
+            )
+            return "posted"
+        except InventoryError:
+            return "rejected"
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(ship, orders, timeout=20))
+
+    assert sorted(results) == ["posted", "rejected"]
+    assert StockBalance.objects.get().quantity == 1
+    assert Movement.objects.count() == 1
+
+
+def test_demo_seed_is_repeatable_and_the_ledger_reconciles(operator):
+    call_command("seed_demo", operator=operator.username)
+    counts = (Order.objects.count(), Transfer.objects.count(), Movement.objects.count())
+    assert counts == (2, 1, 9)
+    call_command("seed_demo", operator=operator.username)
+    assert (Order.objects.count(), Transfer.objects.count(), Movement.objects.count()) == counts
+    assert StockBalance.objects.get(product__sku="DEMO-NB-01", warehouse__name="展示｜台北主倉").quantity == 23
+    assert StockBalance.objects.get(product__sku="DEMO-NB-01", warehouse__name="展示｜門市倉").quantity == 8
+    call_command("audit_stock")
+
+
+def test_master_updates_preserve_identifiers(api, client, operator, masters):
+    product, supplier = masters["product"], masters["supplier"]
+    path = f"/api/products/{product.pk}/"
+    changed = api.patch(path, {"name": "新版商品名稱", "minimum": 8}, format="json")
+    assert changed.status_code == 200
+    assert changed.data["name"] == "新版商品名稱"
+    assert api.patch(path, {"unit": "箱"}, format="json").status_code == 400
+    assert api.patch(f"/api/partners/{supplier.pk}/", {"kind": "customer"}, format="json").status_code == 400
+    client.force_login(operator)
+    edit_path = reverse("master-edit", args=["products", product.pk])
+    assert client.get(edit_path).status_code == 200
+    assert client.post(edit_path, {"sku": "無效改名", "name": "商品更名", "unit": "桶", "minimum": 7}).status_code == 302
+    product.refresh_from_db()
+    assert (product.sku, product.unit, product.name, product.minimum) == ("A-100", "件", "商品更名", 7)

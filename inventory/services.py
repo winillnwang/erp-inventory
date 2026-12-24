@@ -1,6 +1,8 @@
 from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 
-from .models import Movement, Order, OrderLine, Partner, StockBalance
+from .models import Movement, Order, OrderLine, Partner, StockBalance, Transfer
 
 
 class InventoryError(Exception):
@@ -41,14 +43,16 @@ def locked_balance(product_id, warehouse_id):
     return balance
 
 
-def record_movement(*, balance, kind, delta, note, user, line=None):
+def record_movement(*, balance, kind, delta, note, user, line=None, transfer=None):
     resulting_quantity = balance.quantity + delta
     if resulting_quantity < 0:
         raise InventoryError(f"庫存不足。目前有 {balance.quantity}，本次需扣除 {-delta}。")
+    if resulting_quantity > 9_223_372_036_854_775_807:
+        raise InventoryError("庫存超出系統可記錄的數量。")
     balance.quantity = resulting_quantity
     balance.save(update_fields=["quantity"])
     return Movement.objects.create(
-        balance=balance, line=line, kind=kind, delta=delta,
+        balance=balance, line=line, transfer=transfer, kind=kind, delta=delta,
         resulting_quantity=resulting_quantity, note=note, created_by=user,
     )
 
@@ -66,6 +70,8 @@ def post_order(*, order, mode, quantities, note, user):
     if not quantities:
         raise InventoryError("請輸入至少一筆過帳數量。")
     order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.closed_at and mode == "fulfill":
+        raise InventoryError("此單據已結單，可依原過帳數量辦理退貨。")
     kind, direction = POSTING_KINDS[order.kind, mode]
     lines = list(order.lines.filter(pk__in=quantities).select_related("product").order_by("product_id"))
     if len(lines) != len(quantities):
@@ -88,6 +94,41 @@ def post_order(*, order, mode, quantities, note, user):
             line.returned += quantity
             line.save(update_fields=["returned"])
     return results
+
+
+@transaction.atomic
+def close_order(*, order, note, user):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.closed_at or not order.lines.filter(quantity__gt=F("fulfilled")).exists():
+        raise InventoryError("此單據已完成或已結單。")
+    order.closed_at = timezone.now()
+    order.closed_by = user
+    order.close_note = note
+    order.save(update_fields=["closed_at", "closed_by", "close_note"])
+    return order
+
+
+@transaction.atomic
+def transfer_stock(*, product, source, destination, quantity, note, user):
+    if source.pk == destination.pk:
+        raise InventoryError("來源倉與目的倉須為不同倉庫。")
+    balances = {
+        warehouse_id: locked_balance(product.pk, warehouse_id)
+        for warehouse_id in sorted((source.pk, destination.pk))
+    }
+    transfer = Transfer.objects.create(
+        product=product, source=source, destination=destination, quantity=quantity,
+        note=note, created_by=user,
+    )
+    record_movement(
+        balance=balances[source.pk], kind=Movement.Kind.TRANSFER_OUT,
+        delta=-quantity, note=note, user=user, transfer=transfer,
+    )
+    record_movement(
+        balance=balances[destination.pk], kind=Movement.Kind.TRANSFER_IN,
+        delta=quantity, note=note, user=user, transfer=transfer,
+    )
+    return transfer
 
 
 @transaction.atomic
