@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}庫存管理{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>庫存管理</h1><p class="subtitle">依倉庫查詢商品數量與安全庫存。</p></div></header>
+{% include 'inventory/stock_tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>現有庫存</h2>
+<form method="get" class="filters">
+  <select name="warehouse" aria-label="倉庫"><option value="">全部倉庫</option>{% for item in warehouses %}<option value="{{ item.pk }}" {% if warehouse.pk == item.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+  <input name="q" aria-label="商品搜尋" value="{{ search }}" placeholder="商品編號或名稱">
+  <label class="checkbox"><input type="checkbox" name="low" value="1" {% if request.GET.low == '1' %}checked{% endif %}> 低於安全庫存</label>
+  <button class="button compact" type="submit">篩選</button>
+</form></div>
+{% if page.object_list %}<div class="table-scroll"><table><thead><tr>
+  <th scope="col">商品</th><th scope="col" class="number">現有庫存</th><th scope="col" class="number">安全庫存</th><th scope="col">庫存狀態</th>
+  {% if warehouse and perms.inventory.adjust_stock %}<th scope="col">作業</th>{% endif %}
+</tr></thead><tbody>
+{% for item in page %}<tr>
+  <td>{{ item.name }}<small>{{ item.sku }}</small></td><td class="number">{{ item.on_hand }} {{ item.unit }}</td><td class="number">{{ item.minimum }} {{ item.unit }}</td>
+  <td>{% if item.on_hand < item.minimum %}<span class="tag attention">低於安全庫存</span>{% else %}<span class="tag good">正常</span>{% endif %}</td>
+  {% if warehouse and perms.inventory.adjust_stock %}<td><a class="button compact" href="{% url 'stock-entry' item.pk warehouse.pk %}">登錄異動</a></td>{% endif %}
+</tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><strong>查無商品</strong></div>{% endif %}
+{% include 'inventory/pagination.html' %}
+</section>
+{% if not warehouse and perms.inventory.adjust_stock %}<p class="panel-note help">選定單一倉庫後，即可登錄期初庫存或盤點調整。</p>{% endif %}
+{% endblock %}

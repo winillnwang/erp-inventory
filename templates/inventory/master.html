@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}基本資料{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>基本資料</h1><p class="subtitle">管理商品、客戶、供應商與倉庫。</p></div>
+{% if can_create %}<a class="button primary" href="{% url 'master-create' section %}">＋ 新增{{ title }}</a>{% endif %}</header>
+<nav class="tabs" aria-label="基本資料分類">
+  <a href="{% url 'master-list' 'products' %}" {% if section == 'products' %}aria-current="page"{% endif %}>商品</a>
+  <a href="{% url 'master-list' 'partners' %}" {% if section == 'partners' %}aria-current="page"{% endif %}>往來對象</a>
+  <a href="{% url 'master-list' 'warehouses' %}" {% if section == 'warehouses' %}aria-current="page"{% endif %}>倉庫</a>
+</nav>
+<section class="panel"><div class="panel-top"><h2>{{ title }}一覽</h2></div>
+{% if page.object_list %}
+<div class="table-scroll"><table><thead><tr>
+  {% if section == 'products' %}<th scope="col">商品編號</th><th scope="col">商品名稱</th><th scope="col">單位</th><th scope="col" class="number">安全庫存</th>
+  {% elif section == 'partners' %}<th scope="col">名稱</th><th scope="col">類型</th><th scope="col">聯絡資訊</th>
+  {% else %}<th scope="col">倉庫名稱</th>{% endif %}
+</tr></thead><tbody>
+{% for item in page %}<tr>
+  {% if section == 'products' %}<td>{{ item.sku }}</td><td>{{ item.name }}</td><td>{{ item.unit }}</td><td class="number">{{ item.minimum }}</td>
+  {% elif section == 'partners' %}<td>{{ item.name }}</td><td>{{ item.get_kind_display }}</td><td class="wrap">{{ item.contact|default:"—" }}</td>
+  {% else %}<td>{{ item.name }}</td>{% endif %}
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty"><strong>尚無{{ title }}資料</strong></div>{% endif %}
+{% include 'inventory/pagination.html' %}</section>
+{% endblock %}

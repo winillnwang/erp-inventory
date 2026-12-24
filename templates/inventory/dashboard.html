@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-top"><div><h1>營運總覽</h1><p class="subtitle">查看待過帳單據與需要補貨的商品。</p></div>
+<div class="actions">
+{% if perms.inventory.create_purchase_order %}<a class="button" href="{% url 'order-create' 'purchase' %}">＋ 採購單</a>{% endif %}
+{% if perms.inventory.create_sale_order %}<a class="button primary" href="{% url 'order-create' 'sale' %}">＋ 銷售單</a>{% endif %}
+</div></header>
+<div class="metrics">
+  <a class="metric" href="{% url 'order-list' 'purchase' %}?pending=1"><span class="metric-label">待收貨<span class="metric-symbol" aria-hidden="true">⇥</span></span><strong>{{ pending_purchase }}</strong><small>張採購單</small></a>
+  <a class="metric" href="{% url 'order-list' 'sale' %}?pending=1"><span class="metric-label">待出貨<span class="metric-symbol" aria-hidden="true">⇤</span></span><strong>{{ pending_sale }}</strong><small>張銷售單</small></a>
+  <a class="metric" href="{% url 'stock-list' %}?low=1"><span class="metric-label">低於安全庫存<span class="metric-symbol" aria-hidden="true">!</span></span><strong>{{ low_count }}</strong><small>項商品</small></a>
+  <a class="metric" href="{% url 'master-list' 'products' %}"><span class="metric-label">商品主檔<span class="metric-symbol" aria-hidden="true">▤</span></span><strong>{{ products }}</strong><small>項商品</small></a>
+</div>
+{% if not products and perms.inventory.add_product %}
+<div class="hero"><div><h2>建立第一項商品</h2><p>建立商品、往來對象和倉庫後，就能新增採購或銷售單。</p></div><a class="button primary" href="{% url 'master-create' 'products' %}">新增商品</a></div>
+{% endif %}
+<div class="overview-grid">
+  <section class="panel">
+    <header class="panel-top"><h2>最近單據</h2></header>
+    {% if recent %}<div class="table-scroll"><table><thead><tr><th scope="col">單號</th><th scope="col">往來對象</th><th scope="col">狀態</th></tr></thead><tbody>
+      {% for order in recent %}<tr><td><a href="{% url 'order-detail' order.pk %}">{{ order.number }}</a></td><td>{{ order.partner }}</td><td>{% include 'inventory/status.html' %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty"><span class="empty-icon" aria-hidden="true">◫</span><strong>目前沒有單據</strong></div>{% endif %}
+  </section>
+  <section class="panel">
+    <header class="panel-top"><h2>補貨提醒</h2><a href="{% url 'stock-list' %}?low=1">查看庫存</a></header>
+    {% if low_stock %}<div class="table-scroll"><table><thead><tr><th scope="col">商品</th><th scope="col" class="number">庫存／安全量</th></tr></thead><tbody>
+      {% for product in low_stock %}<tr><td>{{ product.name }}<small>{{ product.sku }}</small></td><td class="number"><span class="tag attention">{{ product.on_hand }}／{{ product.minimum }} {{ product.unit }}</span></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty"><span class="empty-icon" aria-hidden="true">✓</span><strong>目前沒有補貨提醒</strong></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

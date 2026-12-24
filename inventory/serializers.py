@@ -1,0 +1,99 @@
+from rest_framework import serializers
+
+from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Warehouse
+
+
+class ProductSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = ("id", "sku", "name", "unit", "minimum")
+
+    def validate_sku(self, value):
+        if Product.objects.filter(sku__iexact=value).exists():
+            raise serializers.ValidationError("商品編號已存在。")
+        return value
+
+
+class PartnerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Partner
+        fields = ("id", "kind", "name", "contact")
+
+    def validate(self, attrs):
+        if Partner.objects.filter(kind=attrs["kind"], name__iexact=attrs["name"]).exists():
+            raise serializers.ValidationError("同類型的往來對象名稱已存在。")
+        return attrs
+
+
+class WarehouseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Warehouse
+        fields = ("id", "name")
+
+    def validate_name(self, value):
+        if Warehouse.objects.filter(name__iexact=value).exists():
+            raise serializers.ValidationError("倉庫名稱已存在。")
+        return value
+
+
+class OrderLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderLine
+        fields = ("id", "product", "quantity", "unit_price", "fulfilled", "returned")
+        read_only_fields = ("id", "fulfilled", "returned")
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    number = serializers.CharField(read_only=True)
+    lines = OrderLineSerializer(many=True, allow_empty=False, max_length=50)
+    note = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+    class Meta:
+        model = Order
+        fields = ("id", "number", "kind", "partner", "warehouse", "note", "created_at", "created_by", "lines")
+        read_only_fields = ("id", "created_at", "created_by")
+
+
+class PostingLineSerializer(serializers.Serializer):
+    line = serializers.IntegerField(min_value=1)
+    quantity = serializers.IntegerField(min_value=1, max_value=2_147_483_647)
+
+
+class PostingSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=("fulfill", "return"))
+    lines = PostingLineSerializer(many=True, allow_empty=False, max_length=50)
+    note = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+    def validate_lines(self, rows):
+        quantities = {row["line"]: row["quantity"] for row in rows}
+        if len(quantities) != len(rows):
+            raise serializers.ValidationError("過帳明細不可重複。")
+        return quantities
+
+
+class StockEntrySerializer(serializers.Serializer):
+    product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())
+    warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    kind = serializers.ChoiceField(choices=(Movement.Kind.OPENING, Movement.Kind.ADJUSTMENT))
+    expected = serializers.IntegerField(min_value=0, max_value=9_223_372_036_854_775_807)
+    counted = serializers.IntegerField(min_value=0, max_value=9_223_372_036_854_775_807)
+    note = serializers.CharField(max_length=300)
+
+
+class BalanceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StockBalance
+        fields = ("id", "product", "warehouse", "quantity")
+
+
+class MovementSerializer(serializers.ModelSerializer):
+    product = serializers.IntegerField(source="balance.product_id")
+    warehouse = serializers.IntegerField(source="balance.warehouse_id")
+    order = serializers.IntegerField(source="line.order_id", default=None)
+
+    class Meta:
+        model = Movement
+        fields = (
+            "id", "kind", "product", "warehouse", "order", "line", "delta", "resulting_quantity",
+            "note", "created_by", "created_at",
+        )

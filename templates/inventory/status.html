@@ -1,0 +1,4 @@
+{% if order.pending %}
+  {% if order.has_fulfilled %}<span class="tag attention">部分過帳</span>
+  {% else %}<span class="tag attention">待過帳</span>{% endif %}
+{% else %}<span class="tag good">已完成</span>{% endif %}

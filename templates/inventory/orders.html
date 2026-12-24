@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ kind.label }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>{% if kind == 'purchase' %}採購管理{% else %}銷售管理{% endif %}</h1>
+<p class="subtitle">{% if kind == 'purchase' %}查詢採購、分批收貨與採購退貨。{% else %}查詢訂單、分批出貨與銷售退貨。{% endif %}</p></div>
+{% if can_create %}<a class="button primary" href="{% url 'order-create' kind %}">＋ 新增{{ kind.label }}</a>{% endif %}</header>
+<section class="panel">
+<div class="panel-top"><h2>{{ kind.label }}一覽</h2>
+<form class="filters" method="get">
+  <input aria-label="搜尋單號或往來對象" name="q" value="{{ search }}" placeholder="單號或往來對象">
+  <label class="checkbox"><input type="checkbox" name="pending" value="1" {% if request.GET.pending == '1' %}checked{% endif %}> 待過帳</label>
+  <button class="button compact" type="submit">篩選</button>
+</form></div>
+{% if page.object_list %}<div class="table-scroll"><table><thead><tr><th scope="col">單號</th><th scope="col">往來對象</th><th scope="col">倉庫</th><th scope="col">建立時間</th><th scope="col">狀態</th></tr></thead><tbody>
+{% for order in page %}<tr><td><a href="{% url 'order-detail' order.pk %}">{{ order.number }}</a></td><td>{{ order.partner }}</td><td>{{ order.warehouse }}</td><td>{{ order.created_at|date:'Y/m/d H:i' }}</td><td>{% include 'inventory/status.html' %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><strong>查無單據</strong></div>{% endif %}
+{% include 'inventory/pagination.html' %}
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% load static %}<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#18342b">
+  <title>{% block title %}營運總覽{% endblock %} · 進銷存管理</title>
+  <link rel="stylesheet" href="{% static 'erp.css' %}">
+  <script src="{% static 'erp.js' %}" defer></script>
+</head>
+<body class="{% if not user.is_authenticated %}guest{% endif %}">
+{% if user.is_authenticated %}
+<aside class="sidebar">
+  <a class="brand" href="{% url 'dashboard' %}"><span class="brand-icon" aria-hidden="true">▦</span><span>進銷存管理<small>ERP 工作台</small></span></a>
+  <nav aria-label="主要導覽">
+    <div class="nav-group">
+      <div class="nav-label">工作台</div>
+      <a href="{% url 'dashboard' %}" {% if active == 'dashboard' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◫</span>營運總覽</a>
+      <a href="{% url 'order-list' 'purchase' %}" {% if active == 'purchase' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⇥</span>採購管理</a>
+      <a href="{% url 'order-list' 'sale' %}" {% if active == 'sale' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⇤</span>銷售管理</a>
+      <a href="{% url 'stock-list' %}" {% if active == 'stock' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▤</span>庫存管理</a>
+      <a href="{% url 'master-list' 'products' %}" {% if active == 'master' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◇</span>基本資料</a>
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="account"><span>{{ user.get_username }}</span>{% if user.is_staff %}<a href="{% url 'admin:index' %}">帳號管理</a>{% endif %}</div>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">登出</button></form>
+  </div>
+</aside>
+{% endif %}
+<main id="main" class="main">
+  {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

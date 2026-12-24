@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{{ back }}">← 返回</a><h1>{{ title }}</h1>
+{% if subtitle %}<p class="subtitle">{{ subtitle }}</p>{% endif %}</div></header>
+<section class="panel form-panel">
+<form method="post" class="editor">
+  {% csrf_token %}
+  {{ form.as_div }}
+  {% if hint %}<p class="help">{{ hint }}</p>{% endif %}
+  {% if submit %}<div class="actions"><button class="button primary" type="submit">{{ submit }}</button><a class="button" href="{{ back }}">取消</a></div>{% endif %}
+</form>
+</section>
+{% endblock %}

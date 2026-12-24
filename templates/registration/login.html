@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}登入{% endblock %}
+{% block content %}
+<div class="login-card panel">
+  <span class="brand-icon" aria-hidden="true">▦</span>
+  <h1>進銷存管理</h1>
+  <p class="subtitle">登入 ERP 工作台</p>
+  <form method="post" class="editor">
+    {% csrf_token %}
+    {{ form.as_div }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="button primary" type="submit">登入</button>
+  </form>
+</div>
+{% endblock %}

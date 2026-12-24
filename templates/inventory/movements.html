@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}庫存異動紀錄{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>庫存異動紀錄</h1><p class="subtitle">追查每筆異動的數量、來源單據及過帳人員。</p></div></header>
+{% include 'inventory/stock_tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>庫存明細</h2>
+<form method="get" class="filters">
+  <select aria-label="倉庫" name="warehouse"><option value="">全部倉庫</option>
+  {% for warehouse in warehouses %}<option value="{{ warehouse.pk }}" {% if selected_warehouse == warehouse.pk|stringformat:'s' %}selected{% endif %}>{{ warehouse.name }}</option>{% endfor %}</select>
+  <button class="button compact" type="submit">篩選</button>
+</form></div>
+{% include 'inventory/movement_table.html' with movements=page.object_list %}{% include 'inventory/pagination.html' %}
+</section>
+{% endblock %}

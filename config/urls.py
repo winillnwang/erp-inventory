@@ -1,0 +1,37 @@
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+from inventory import api, views
+
+router = DefaultRouter()
+router.register("products", api.ProductViewSet)
+router.register("partners", api.PartnerViewSet)
+router.register("warehouses", api.WarehouseViewSet)
+router.register("orders", api.OrderViewSet)
+router.register("balances", api.BalanceViewSet)
+router.register("movements", api.MovementViewSet)
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("manage/", admin.site.urls),
+    path("orders/list/<str:kind>/", views.order_list, name="order-list"),
+    path("orders/new/<str:kind>/", views.order_create, name="order-create"),
+    path("orders/<int:pk>/", views.order_detail, name="order-detail"),
+    path("orders/<int:pk>/post/<str:mode>/", views.order_posting, name="order-post-form"),
+    path("stock/", views.stock_list, name="stock-list"),
+    path("stock/movements/", views.movement_list, name="movement-list"),
+    path("stock/entry/<int:product_id>/<int:warehouse_id>/", views.stock_entry, name="stock-entry"),
+    path("master/<str:section>/", views.master_list, name="master-list"),
+    path("master/<str:section>/new/", views.master_create, name="master-create"),
+    path("api/token/", TokenObtainPairView.as_view(), name="token-obtain"),
+    path("api/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
+    path("api/", include(router.urls)),
+]

@@ -1,0 +1,11 @@
+{% if movements %}<div class="table-scroll"><table>
+<thead><tr><th scope="col">商品／倉庫</th><th scope="col">異動類型</th><th scope="col" class="number">增減</th><th scope="col" class="number">異動後</th><th scope="col">來源</th><th scope="col">過帳時間</th><th scope="col">備註</th></tr></thead>
+<tbody>{% for movement in movements %}
+<tr><td>{{ movement.balance.product.name }}<small>{{ movement.balance.warehouse.name }} · {{ movement.balance.product.sku }}</small></td>
+<td>{{ movement.get_kind_display }}</td><td class="number {% if movement.delta > 0 %}positive{% else %}negative{% endif %}">{% if movement.delta > 0 %}+{% endif %}{{ movement.delta }}</td>
+<td class="number">{{ movement.resulting_quantity }} {{ movement.balance.product.unit }}</td>
+<td>{% if movement.line_id %}<a href="{% url 'order-detail' movement.line.order_id %}">{{ movement.line.order.number }}</a>{% else %}庫存作業{% endif %}</td>
+<td>{{ movement.created_at|date:'Y/m/d H:i' }}<small>{{ movement.created_by.get_username }}</small></td>
+<td class="wrap">{{ movement.note|default:"—" }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<div class="empty"><strong>目前沒有異動紀錄</strong></div>{% endif %}

@@ -1,0 +1,7 @@
+{% if page.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="分頁">
+  {% if page.has_previous %}<a class="button compact" href="{% querystring page=page.previous_page_number %}">上一頁</a>{% endif %}
+  <span>{{ page.number }}／{{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="button compact" href="{% querystring page=page.next_page_number %}">下一頁</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,8 @@
+<div class="order-line" data-order-line {% if line.DELETE.value %}hidden{% endif %}>
+  {{ line.non_field_errors }}
+  {% for field in line.visible_fields %}{% if field.name != 'DELETE' %}
+    <div>{{ field.label_tag }}{{ field.errors }}{{ field }}</div>
+  {% endif %}{% endfor %}
+  <div hidden>{{ line.DELETE }}</div>
+  <button class="button compact danger" type="button" data-remove-line aria-label="移除這筆商品">移除</button>
+</div>
