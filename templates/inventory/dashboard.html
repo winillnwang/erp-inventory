@@ -11,6 +11,21 @@
   <a class="metric" href="{% url 'stock-list' %}?low=1"><span class="metric-label">低於安全庫存<span class="metric-symbol" aria-hidden="true">!</span></span><strong>{{ low_count }}</strong><small>項商品</small></a>
   <a class="metric" href="{% url 'master-list' 'products' %}"><span class="metric-label">商品主檔<span class="metric-symbol" aria-hidden="true">▤</span></span><strong>{{ products }}</strong><small>項商品</small></a>
 </div>
+<section class="panel" aria-labelledby="work-queue">
+  <div class="panel-top"><h2 id="work-queue">跨部門待辦</h2></div>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">作業</th><th scope="col" class="number">等待處理</th></tr></thead>
+    <tbody>
+      <tr><td><a href="{% url 'order-list' 'purchase' %}?review=pending">採購待簽核</a></td><td class="number">{{ review_purchase }} 張</td></tr>
+      <tr><td><a href="{% url 'order-list' 'sale' %}?review=pending">銷售待簽核</a></td><td class="number">{{ review_sale }} 張</td></tr>
+      <tr><td><a href="{% url 'mfg:work-orders' %}?status=released">進行中製令</a></td><td class="number">{{ work_in_progress }} 張</td></tr>
+      {% if has_finance %}
+      <tr><td><a href="{% url 'finance:invoices' %}?kind=sale&outstanding=1">未結清應收淨額</a></td><td class="number">{{ accounting.sale|default:"0.00" }} TWD</td></tr>
+      <tr><td><a href="{% url 'finance:invoices' %}?kind=purchase&outstanding=1">未結清應付淨額</a></td><td class="number">{{ accounting.purchase|default:"0.00" }} TWD</td></tr>
+      {% endif %}
+    </tbody>
+  </table></div>
+</section>
 {% if not products and perms.inventory.add_product %}
 <div class="hero"><div><h2>建立第一項商品</h2><p>建立商品、往來對象和倉庫後，就能新增採購或銷售單。</p></div><a class="button primary" href="{% url 'master-create' 'products' %}">新增商品</a></div>
 {% endif %}

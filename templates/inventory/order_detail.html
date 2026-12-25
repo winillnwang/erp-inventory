@@ -4,8 +4,12 @@
 <header class="page-top"><div><a class="back" href="{% url 'order-list' order.kind %}">← {{ order.get_kind_display }}一覽</a>
 <h1>{{ order.number }}</h1><p class="subtitle">{{ order.partner }} · {{ order.warehouse }} · {{ order.created_at|date:'Y/m/d H:i' }}</p></div>
 <div class="actions">
+{% if can_edit %}<a class="button" href="{% url 'order-edit-form' order.pk %}">修改草稿</a><a class="button primary" href="{% url 'order-review-form' order.pk 'submit' %}">送交簽核</a>{% endif %}
+{% if can_review %}<a class="button" href="{% url 'order-review-form' order.pk 'return' %}">退回修改</a><a class="button primary" href="{% url 'order-review-form' order.pk 'approve' %}">核准</a>{% endif %}
+{% if can_void %}<a class="button danger" href="{% url 'order-review-form' order.pk 'void' %}">作廢</a>{% endif %}
+{% if perms.finance.add_invoice and perms.finance.view_account and order.has_fulfilled %}<a class="button" href="{% url 'finance:invoice-create' order.pk %}">請款或折讓</a>{% endif %}
 {% if can_close %}<a class="button" href="{% url 'order-close-form' order.pk %}">結束未完成數量</a>{% endif %}
-{% if perms.inventory.post_order %}
+{% if perms.inventory.post_order and order.review == 'approved' %}
   {% if can_return %}<a class="button" href="{% url 'order-post-form' order.pk 'return' %}">登錄退貨</a>{% endif %}
   {% if order.pending and not order.closed_at %}<a class="button primary" href="{% url 'order-post-form' order.pk 'fulfill' %}">{% if order.kind == 'purchase' %}登錄收貨{% else %}登錄出貨{% endif %}</a>{% endif %}
 {% endif %}</div></header>
@@ -20,4 +24,20 @@
 </section>
 <section class="panel"><div class="panel-top"><h2>過帳紀錄</h2></div>
 {% include 'inventory/movement_table.html' %}</section>
+{% if events %}
+<section class="panel"><div class="panel-top"><h2>單據版本與簽核歷程</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">版本</th><th scope="col">操作</th><th scope="col">操作者／時間</th><th scope="col">備註與版本內容</th></tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.version }}</td><td>{{ event.get_action_display }}</td>
+<td>{{ event.created_by }}<small>{{ event.created_at|date:'Y/m/d H:i' }}</small></td>
+<td class="wrap">{{ event.note|default:"—" }}<details><summary>查看明細</summary><ul>
+{% for line in event.snapshot.lines %}<li>{{ line.sku }} · {{ line.qty }} × {{ line.unit_price }}</li>{% endfor %}
+</ul></details></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+{% if perms.finance.view_account and invoices %}
+<section class="panel"><div class="panel-top"><h2>帳款單據</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">單號</th><th scope="col">類型</th><th scope="col" class="number">金額</th><th scope="col" class="number">未沖銷</th></tr></thead><tbody>
+{% for item in invoices %}<tr><td><a href="{% url 'finance:invoice-detail' item.pk %}">{{ item.number }}</a></td><td>{{ item.get_kind_display }}</td><td class="number">{{ item.total }}</td><td class="number">{{ item.outstanding }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
 {% endblock %}

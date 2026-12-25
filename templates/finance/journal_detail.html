@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}{{ journal.number }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{% url 'finance:journals' %}">← 總帳傳票</a><h1>{{ journal.number }}</h1>
+<p class="subtitle">{{ journal.booked_on|date:'Y/m/d' }} · {{ journal.created_by }} · {{ journal.memo }}</p></div><div class="actions">
+{% if source_url %}<a class="button" href="{{ source_url }}">查看來源</a>{% endif %}
+{% if journal.reversal_of %}<a class="button" href="{% url 'finance:journal-detail' journal.reversal_of_id %}">原傳票 {{ journal.reversal_of.number }}</a>{% endif %}
+{% if journal.reversal %}<a class="button" href="{% url 'finance:journal-detail' journal.reversal.pk %}">沖銷傳票 {{ journal.reversal.number }}</a>
+{% elif journal.source == 'manual' and perms.finance.post_manual_journal %}<a class="button" href="{% url 'finance:journal-reverse' journal.pk %}">沖銷傳票</a>{% endif %}
+</div></header>
+<section class="panel"><div class="panel-top"><h2>借貸分錄</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">科目</th><th scope="col" class="number">借方</th><th scope="col" class="number">貸方</th></tr></thead><tbody>
+{% for item in lines %}<tr><td>{{ item.account }}</td><td class="number">{{ item.debit }}</td><td class="number">{{ item.credit }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

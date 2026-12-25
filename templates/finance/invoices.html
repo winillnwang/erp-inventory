@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}應收應付{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>{% if kind == 'sale' %}應收帳款{% else %}應付帳款{% endif %}</h1>
+<p class="subtitle">從原單開立請款或折讓，追查收付款與待沖銷餘額。</p></div></header>
+{% include 'finance/tabs.html' %}
+<section class="panel"><header class="panel-top"><h2>請款與折讓</h2>
+<form method="get" class="filters">
+<input type="hidden" name="kind" value="{{ kind }}"><label class="checkbox"><input type="checkbox" name="outstanding" value="1" {% if unpaid %}checked{% endif %}> 有餘額</label>
+<button class="button compact" type="submit">篩選</button></form></header>
+{% if page.object_list %}<div class="table-scroll"><table><thead><tr><th scope="col">帳款單號</th><th scope="col">往來對象／來源單</th><th scope="col">到期日</th><th scope="col" class="number">金額</th><th scope="col" class="number">未沖銷</th></tr></thead><tbody>
+{% for item in page %}<tr><td><a href="{% url 'finance:invoice-detail' item.pk %}">{{ item.number }}</a><small>{{ item.get_kind_display }}</small></td><td>{{ item.partner }}<small>{{ item.order.number }}</small></td><td>{{ item.due_on|date:'Y/m/d' }}</td><td class="number">{{ item.total }}</td><td class="number">{{ item.outstanding }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><strong>查無帳款</strong></div>{% endif %}
+{% include 'inventory/pagination.html' %}</section>
+{% endblock %}

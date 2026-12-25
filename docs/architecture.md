@@ -1,56 +1,74 @@
-# 架構與資料模型
-
-## 應用分層
+# ERP 資料流與設計
 
 ```mermaid
 flowchart LR
-    Web["Django Templates · Session／CSRF"] --> Views["Django Views · Forms"]
-    Client["API Client · JWT"] --> DRF["DRF ViewSets · Serializers"]
-    Views --> Services["進銷存服務層"]
-    DRF --> Services
-    Services --> ORM["Django ORM · 交易與列鎖定"]
-    ORM --> PG[("PostgreSQL 18")]
+    A["採購單簽核"] --> B["收貨與原料庫存"]
+    B --> C["暫估應付"]
+    C --> D["請款、應付與付款"]
+    B --> E["BOM、製令及完工"]
+    E --> F["成品庫存與成本結轉"]
+    F --> G["銷售單、出貨及退貨"]
+    G --> H["應收、折讓與收款"]
+    D --> I["總帳與財務報表"]
+    E --> I
+    H --> I
 ```
 
-瀏覽器與 API 共用服務層。表單或 Serializer 驗證輸入格式及基本資料，服務層在交易內檢查即時庫存、過帳上限與單據狀態，資料庫約束負責守住唯一性與數量方向。
+## 程式分層
 
-## 資料關係
+Django Templates 與 Forms 提供工作台，DRF Serializers 與 ViewSets 提供同一批作業的 API。兩種入口都先驗證角色與資料格式，再呼叫服務層，透過 Django ORM 使用 PostgreSQL 18。
+
+- `inventory` 管理主檔、採購銷售、簽核、倉庫餘額和庫存異動。出貨和核准都先鎖定來源單據。庫存鎖依品項與倉庫 ID 取得，讓分批過帳、調撥與完工共享庫存規則。
+- `manufacturing` 管理 BOM、製令、用料快照與完工批次。製令保留建立當時的 BOM 用量，完工一次寫入各投入品項、成品入庫及成本傳票。缺料會造成整批回滾。
+- `finance` 管理科目、傳票、帳款、付款與折讓沖抵。帳款由實際收出貨推算，累計已請款扣掉折讓後與已履約淨量比對。來源型傳票以來源類型與來源 ID 防止重複。
 
 ```mermaid
 erDiagram
-    PARTNER ||--o{ ORDER : "往來對象"
-    WAREHOUSE ||--o{ ORDER : "收出貨倉"
-    ORDER ||--|{ ORDER_LINE : "明細"
-    PRODUCT ||--o{ ORDER_LINE : "商品"
-    PRODUCT ||--o{ STOCK_BALANCE : "庫存"
-    WAREHOUSE ||--o{ STOCK_BALANCE : "倉別"
-    STOCK_BALANCE ||--o{ MOVEMENT : "異動"
-    ORDER_LINE o|--o{ MOVEMENT : "單據來源"
-    PRODUCT ||--o{ TRANSFER : "調撥品項"
-    WAREHOUSE ||--o{ TRANSFER : "來源倉"
-    WAREHOUSE ||--o{ TRANSFER : "目的倉"
+    ORDER ||--|{ ORDER_LINE : "履約明細"
+    ORDER ||--o{ ORDER_EVENT : "版本及簽核快照"
+    ORDER ||--o{ INVOICE : "請款與折讓"
+    INVOICE ||--|{ INVOICE_LINE : "應收付明細"
+    ORDER_LINE ||--o{ INVOICE_LINE : "請款依據"
+    INVOICE ||--o{ PAYMENT : "收付款"
+    INVOICE ||--o{ CREDIT_APPLICATION : "折讓沖抵"
+    STOCK_BALANCE ||--o{ MOVEMENT : "量與標準成本"
+    ORDER_LINE o|--o{ MOVEMENT : "收出貨來源"
     TRANSFER o|--|{ MOVEMENT : "調撥來源"
+    BOM ||--|{ BOM_LINE : "版本用量"
+    BOM ||--o{ WORK_ORDER : "製令版本來源"
+    WORK_ORDER ||--|{ WORK_MATERIAL : "用料快照"
+    WORK_ORDER ||--o{ PRODUCTION_BATCH : "分批完工"
+    PRODUCTION_BATCH o|--|{ MOVEMENT : "領料與入庫"
+    JOURNAL ||--|{ JOURNAL_LINE : "借貸分錄"
+    ACCOUNT ||--o{ JOURNAL_LINE : "科目"
 ```
 
-- `StockBalance` 以商品與倉庫組合作為唯一鍵。查詢庫存依餘額讀取，`audit_stock` 可將異動加總對照餘額。
-- `Movement` 保留異動後數量、來源及操作者。收貨、出貨與退貨連結原單明細。調撥連結同一張調撥單，來源與目的各一筆。
-- `OrderLine` 分別記錄已過帳及已退貨。每種操作的上限從已過帳數量推導。結單停止後續履約並保留原有的退貨權利。
+## 過帳規則
 
-## 併發與失敗處理
+| 作業 | 借方 | 貸方 |
+| --- | --- | --- |
+| 原料收貨 | 原料存貨、差額採購價差 | 暫估應付 |
+| 採購請款 | 暫估應付 | 應付帳款 |
+| 供應商付款 | 應付帳款 | 銀行存款 |
+| 製造完工 | 成品存貨 | 原料存貨，差額依方向列製造差異 |
+| 銷售出貨 | 銷貨成本 | 成品或商品存貨 |
+| 銷售請款 | 應收帳款 | 銷貨收入 |
+| 客戶收款 | 銀行存款 | 應收帳款 |
 
-1. 單據過帳先鎖原單，再依商品 ID 排序處理各倉餘額。結單使用相同的原單鎖，過帳與結單會依先取得鎖的操作排序。
-2. 調撥依倉庫 ID 固定鎖定來源和目的餘額，降低雙向調撥互相等待的可能性。
-3. 更新後庫存小於零時服務回傳業務錯誤，資料庫交易回滾本次相關更新與異動。整合測試用兩條資料庫連線證明兩筆出貨無法重複扣取同一份庫存。
-4. 盤點提交帶有讀取時的庫存數量，過帳前再核對。盤點畫面開啟後若發生出入庫，使用者須以最新庫存重新確認。
+退貨及折讓依原作業的相反方向入帳。折讓在開立時已建立傳票，沖抵只改變兩張帳款的可結算餘額。調撥保留雙倉庫異動，同一法人內的庫存總價無變動。手動傳票可用反向傳票沖銷，存貨與應收應付等控制科目採來源過帳。日期查詢依入帳日計算，帳齡由到期日及截至結算日的已沖抵金額計算。
 
-## 權限
+## 權限與內控
 
 | 群組 | 可操作 |
 | --- | --- |
-| 唯讀查詢 | 工作台、單據、庫存與異動查詢 |
-| 主檔管理 | 基本資料建檔與編輯，商品以商品編號及單位識別 |
-| 採購、業務 | 建立及結束各自的單據 |
-| 倉管 | 確認收出貨與退貨、期初及盤點、調撥 |
-| 管理員 | 管理人員與群組，可完整展示所有流程 |
+| 主檔管理 | 建立與維護商品、往來對象及倉庫 |
+| 採購人員／業務人員 | 建各自的單據、編修、送簽及結單 |
+| 簽核主管 | 核准或退回其他人送出的單據 |
+| 倉管人員 | 收出貨、退貨、期初、盤點與調撥 |
+| 生管人員 | 建立 BOM 和製令、發放或結束製令 |
+| 製造人員 | 登錄完工批次 |
+| 財會人員 | 請款、折讓、收付款、查帳、手動傳票及財報 |
+| 唯讀查詢 | 一般營運查詢 |
+| 管理員 | 管理帳號、群組及展示環境 |
 
-可為同一帳號配置多個群組。API 可用 JWT 顯示相同角色的操作結果，也可使用 Django 工作台的 session 與 CSRF 驗證。
+草稿修改以版本檢查擋住舊畫面覆寫，簽核記錄再保存該版本的商品、數量和單價。試算表依總帳計算，`audit_stock` 從異動對帳，`audit_finance` 核對借貸、庫存價值、應收、應付與暫估應付。可用虛構案例重播這些檢查。

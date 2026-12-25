@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}財務報表{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>財務報表</h1><p class="subtitle">依指定期間檢視損益，並以迄日作為資產負債表的結算日。</p></div></header>
+{% include 'finance/tabs.html' %}
+<section class="panel">
+  <div class="panel-top"><h2>報表期間</h2><form class="filters" method="get">{{ form.as_div }}<button class="button compact">套用期間</button></form></div>
+  <p class="panel-note">結算日 {{ end|date:'Y/m/d' }} · {% if balanced %}<span class="tag good">資產等於負債加權益</span>{% else %}<span class="tag attention">待查差異</span>{% endif %}</p>
+</section>
+<section class="panel"><div class="panel-top"><h2>損益表</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">科目</th><th scope="col" class="number">本期貢獻</th></tr></thead>
+<tbody>{% for account, amount in income_rows %}<tr><td>{{ account }}</td><td class="number">{{ amount }}</td></tr>{% endfor %}</tbody>
+<tfoot><tr><th scope="row">本期損益</th><td class="number">{{ profit }}</td></tr></tfoot></table></div></section>
+<section class="panel"><div class="panel-top"><h2>資產負債表</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">科目</th><th scope="col">類別</th><th scope="col" class="number">期末餘額</th></tr></thead>
+<tbody>{% for account, amount in position_rows %}<tr><td>{{ account }}</td><td>{{ account.get_kind_display }}</td><td class="number">{{ amount }}</td></tr>{% endfor %}
+<tr><td>累計損益</td><td>權益</td><td class="number">{{ retained }}</td></tr></tbody>
+<tfoot><tr><th scope="row" colspan="2">資產合計</th><td class="number">{{ assets }}</td></tr>
+<tr><th scope="row" colspan="2">負債合計</th><td class="number">{{ liabilities }}</td></tr>
+<tr><th scope="row" colspan="2">權益合計</th><td class="number">{{ equity }}</td></tr></tfoot></table></div></section>
+{% endblock %}

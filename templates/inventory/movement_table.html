@@ -4,7 +4,7 @@
 <tr><td>{{ movement.balance.product.name }}<small>{{ movement.balance.warehouse.name }} · {{ movement.balance.product.sku }}</small></td>
 <td>{{ movement.get_kind_display }}</td><td class="number {% if movement.delta > 0 %}positive{% else %}negative{% endif %}">{% if movement.delta > 0 %}+{% endif %}{{ movement.delta }}</td>
 <td class="number">{{ movement.resulting_quantity }} {{ movement.balance.product.unit }}</td>
-<td>{% if movement.line_id %}<a href="{% url 'order-detail' movement.line.order_id %}">{{ movement.line.order.number }}</a>{% elif movement.transfer_id %}<a href="{% url 'transfer-detail' movement.transfer_id %}">{{ movement.transfer.number }}</a>{% else %}庫存作業{% endif %}</td>
+<td>{% if movement.line_id %}<a href="{% url 'order-detail' movement.line.order_id %}">{{ movement.line.order.number }}</a>{% elif movement.transfer_id %}<a href="{% url 'transfer-detail' movement.transfer_id %}">{{ movement.transfer.number }}</a>{% elif movement.batch_id %}<a href="{% url 'mfg:batch-detail' movement.batch_id %}">{{ movement.batch.number }}</a>{% else %}庫存作業{% endif %}</td>
 <td>{{ movement.created_at|date:'Y/m/d H:i' }}<small>{{ movement.created_by.get_username }}</small></td>
 <td class="wrap">{{ movement.note|default:"—" }}</td></tr>
 {% endfor %}</tbody></table></div>

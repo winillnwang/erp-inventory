@@ -1,4 +1,5 @@
-{% if order.closed_at %}<span class="tag">已結單</span>
+{% if order.review != 'approved' %}<span class="tag {% if order.review == 'pending' or order.review == 'returned' %}attention{% endif %}">{{ order.get_review_display }}</span>
+{% elif order.closed_at %}<span class="tag">已結單</span>
 {% elif order.pending %}
   {% if order.has_fulfilled %}<span class="tag attention">部分過帳</span>
   {% else %}<span class="tag attention">待過帳</span>{% endif %}

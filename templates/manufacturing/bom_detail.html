@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}{{ bom.product }} · {{ bom.version }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{% url 'mfg:boms' %}">← 物料清單</a><h1>{{ bom.product.name }}</h1><p class="subtitle">BOM {{ bom.version }} · {{ bom.product.sku }}</p></div></header>
+<section class="panel"><div class="panel-top"><h2>每件成品用料</h2></div>
+<div class="table-scroll"><table><thead><tr><th scope="col">投入品項</th><th scope="col" class="number">每件用量</th></tr></thead>
+<tbody>{% for line in lines %}<tr><td>{{ line.material }}</td><td class="number">{{ line.per_unit }} {{ line.material.unit }}</td></tr>{% endfor %}</tbody></table></div>
+{% if bom.note %}<p class="panel-note">{{ bom.note }}</p>{% endif %}</section>
+{% endblock %}

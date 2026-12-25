@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}{{ batch.number }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{% url 'mfg:work-detail' batch.order_id %}">← {{ batch.order.number }}</a><h1>{{ batch.number }}</h1>
+<p class="subtitle">{{ batch.order.bom.product }} · {{ batch.order.warehouse }} · 完工 {{ batch.quantity }}</p></div>
+{% if journal %}<a class="button" href="{% url 'finance:journal-detail' journal.pk %}">成本傳票 {{ journal.number }}</a>{% endif %}</header>
+<section class="panel"><div class="panel-top"><h2>領料與入庫明細</h2></div>{% include 'inventory/movement_table.html' %}</section>
+{% endblock %}

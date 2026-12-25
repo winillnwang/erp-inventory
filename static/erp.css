@@ -63,7 +63,7 @@ td.wrap{min-width:120px;white-space:normal;overflow-wrap:anywhere}
 .tag.good{background:#e5f1e8;color:#275a40}
 .empty{display:grid;justify-items:center;gap:10px;padding:31px 15px;border-top:1px solid var(--line);text-align:center;font-size:13px}
 .empty-icon{width:35px;height:35px;border-radius:9px}
-.tabs{display:flex;gap:15px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;flex-wrap:wrap;gap:15px;margin-bottom:14px;border-bottom:1px solid var(--line)}
 .tabs a{padding:9px 4px;color:var(--muted);font-size:14px;font-weight:620;text-decoration:none}
 .tabs a[aria-current]{color:var(--accent);border-bottom:2px solid var(--accent)}
 input,select,textarea{width:100%;min-width:0;min-height:37px;padding:7px 9px;border:1px solid #cbd8cf;border-radius:7px;color:var(--ink);background:#fff}

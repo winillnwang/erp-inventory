@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}帳齡分析{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>帳齡分析</h1><p class="subtitle">按指定結算日回看應收、應付與折讓餘額。</p></div>
+<a class="button" href="{% querystring format='csv' %}">匯出 CSV</a></header>
+{% include 'finance/tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>帳齡分組</h2><form method="get" class="filters">{{ form.as_div }}<button class="button compact">查詢</button></form></div>
+<div class="table-scroll"><table><thead><tr>{% for label, amount in buckets %}<th scope="col" class="number">{{ label }}</th>{% endfor %}<th scope="col" class="number">合計</th></tr></thead>
+<tbody><tr>{% for label, amount in buckets %}<td class="number">{{ amount }}</td>{% endfor %}<td class="number">{{ total }}</td></tr></tbody></table></div>
+<p class="panel-note">{{ as_of|date:'Y/m/d' }} · {% if kind == 'sale' %}應收{% else %}應付{% endif %} · 未沖抵折讓列為負數。</p></section>
+<section class="panel"><div class="panel-top"><h2>未結清明細</h2></div>
+{% if rows %}<div class="table-scroll"><table><thead><tr><th scope="col">單號</th><th scope="col">往來對象</th><th scope="col">到期日</th><th scope="col">帳齡</th><th scope="col" class="number">餘額</th></tr></thead>
+<tbody>{% for invoice, bucket, amount in rows %}<tr><td><a href="{% url 'finance:invoice-detail' invoice.pk %}">{{ invoice.number }}</a></td><td>{{ invoice.partner }}</td><td>{{ invoice.due_on|date:'Y/m/d' }}</td><td>{{ bucket }}</td><td class="number">{{ amount }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<div class="empty"><strong>沒有未結清帳款</strong></div>{% endif %}</section>
+{% endblock %}

@@ -6,7 +6,7 @@ from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, 
 class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
-        fields = ("id", "sku", "name", "unit", "minimum")
+        fields = ("id", "sku", "name", "kind", "unit", "minimum", "standard_cost")
 
     def validate_sku(self, value):
         duplicates = Product.objects.filter(sku__iexact=value)
@@ -61,8 +61,25 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ("id", "number", "kind", "partner", "warehouse", "note", "created_at", "created_by", "closed_at", "closed_by", "close_note", "lines")
-        read_only_fields = ("id", "created_at", "created_by", "closed_at", "closed_by", "close_note")
+        fields = (
+            "id", "number", "kind", "partner", "warehouse", "note", "review", "version", "created_at",
+            "created_by", "closed_at", "closed_by", "close_note", "lines",
+        )
+        read_only_fields = ("id", "review", "version", "created_at", "created_by", "closed_at", "closed_by", "close_note")
+
+
+class OrderDraftSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    partner = serializers.PrimaryKeyRelatedField(queryset=Partner.objects.all())
+    warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    note = serializers.CharField(max_length=300, allow_blank=True, default="")
+    lines = OrderLineSerializer(many=True, allow_empty=False, max_length=50)
+
+
+class OrderReviewSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("submit", "approve", "return", "void"))
+    version = serializers.IntegerField(min_value=1)
+    note = serializers.CharField(max_length=300, allow_blank=True, default="")
 
 
 class PostingLineSerializer(serializers.Serializer):
@@ -121,6 +138,6 @@ class MovementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Movement
         fields = (
-            "id", "kind", "product", "warehouse", "order", "line", "transfer", "delta", "resulting_quantity",
+            "id", "kind", "product", "warehouse", "order", "line", "transfer", "batch", "delta", "unit_cost", "resulting_quantity",
             "note", "created_by", "created_at",
         )

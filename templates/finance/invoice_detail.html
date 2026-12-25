@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}{{ invoice.number }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{% url 'finance:invoices' %}?kind={{ invoice.order.kind }}">← 帳款一覽</a>
+<h1>{{ invoice.number }}</h1><p class="subtitle">{{ invoice.partner }} · {{ invoice.get_kind_display }} · 到期 {{ invoice.due_on|date:'Y/m/d' }}</p></div>
+<div class="actions">
+{% if journal %}<a class="button" href="{% url 'finance:journal-detail' journal.pk %}">總帳傳票</a>{% endif %}
+<a class="button" href="{% url 'order-detail' invoice.order_id %}">來源 {{ invoice.order.number }}</a>
+{% if invoice.outstanding %}
+{% if perms.finance.add_creditapplication and invoice.kind == 'credit' %}<a class="button" href="{% url 'finance:credit-apply' invoice.pk %}">沖抵請款</a>{% endif %}
+{% if perms.finance.add_payment %}<a class="button primary" href="{% url 'finance:payment-create' invoice.pk %}">登錄收付款</a>{% endif %}
+{% endif %}</div></header>
+<section class="panel"><div class="panel-top"><h2>帳款明細</h2><span class="tag {% if invoice.outstanding %}attention{% else %}good{% endif %}">餘額 {{ invoice.outstanding }} TWD</span></div>
+<div class="table-scroll"><table><thead><tr><th scope="col">商品</th><th scope="col" class="number">數量</th><th scope="col" class="number">單價</th><th scope="col" class="number">小計</th></tr></thead><tbody>
+{% for item in lines %}<tr><td>{{ item.order_line.product }}</td><td class="number">{{ item.quantity }}</td><td class="number">{{ item.unit_price }}</td><td class="number">{{ item.amount }}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th scope="row" colspan="3" class="number">總額</th><td class="number">{{ invoice.total }}</td></tr></tfoot></table></div>
+{% if invoice.note %}<p class="panel-note">{{ invoice.note }}</p>{% endif %}</section>
+<section class="panel"><div class="panel-top"><h2>收付款與沖抵紀錄</h2></div>
+{% if payments or credits or applied %}<div class="table-scroll"><table><thead><tr><th scope="col">參考單號／備註</th><th scope="col">日期</th><th scope="col" class="number">金額</th></tr></thead><tbody>
+{% for item, entry in payments %}<tr><td>{{ item.number }} · {{ item.reference }}{% if entry %}<small><a href="{% url 'finance:journal-detail' entry.pk %}">{{ entry.number }}</a></small>{% endif %}</td><td>{{ item.paid_on|date:'Y/m/d' }}</td><td class="number">{{ item.amount }}</td></tr>{% endfor %}
+{% for item in credits %}<tr><td>沖抵 <a href="{% url 'finance:invoice-detail' item.target_id %}">{{ item.target.number }}</a></td><td>{{ item.applied_on|date:'Y/m/d' }}</td><td class="number">{{ item.amount }}</td></tr>{% endfor %}
+{% for item in applied %}<tr><td>折讓 <a href="{% url 'finance:invoice-detail' item.credit_id %}">{{ item.credit.number }}</a></td><td>{{ item.applied_on|date:'Y/m/d' }}</td><td class="number">{{ item.amount }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><strong>尚未收付或沖抵</strong></div>{% endif %}</section>
+{% endblock %}

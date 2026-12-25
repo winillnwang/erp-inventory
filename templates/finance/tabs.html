@@ -1,0 +1,8 @@
+<nav class="tabs" aria-label="財務作業">
+  <a href="{% url 'finance:trial-balance' %}" {% if request.resolver_match.url_name == 'trial-balance' %}aria-current="page"{% endif %}>試算表</a>
+  <a href="{% url 'finance:journals' %}" {% if request.resolver_match.url_name == 'journals' %}aria-current="page"{% endif %}>總帳傳票</a>
+  <a href="{% url 'finance:invoices' %}?kind=sale" {% if kind == 'sale' and request.resolver_match.url_name == 'invoices' %}aria-current="page"{% endif %}>應收帳款</a>
+  <a href="{% url 'finance:invoices' %}?kind=purchase" {% if kind == 'purchase' and request.resolver_match.url_name == 'invoices' %}aria-current="page"{% endif %}>應付帳款</a>
+  <a href="{% url 'finance:aging' %}" {% if request.resolver_match.url_name == 'aging' %}aria-current="page"{% endif %}>帳齡分析</a>
+  <a href="{% url 'finance:statements' %}" {% if request.resolver_match.url_name == 'statements' %}aria-current="page"{% endif %}>財務報表</a>
+</nav>

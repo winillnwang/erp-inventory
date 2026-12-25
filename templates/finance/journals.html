@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}總帳傳票{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>總帳傳票</h1><p class="subtitle">按日期查詢傳票與原始交易。</p></div>
+{% if perms.finance.post_manual_journal %}<a class="button primary" href="{% url 'finance:journal-create' %}">＋ 手動傳票</a>{% endif %}</header>
+{% include 'finance/tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>傳票一覽</h2><form class="filters" method="get">{{ form.as_div }}<button class="button compact">套用期間</button></form></div>
+{% if page.object_list %}<div class="table-scroll"><table><thead><tr><th scope="col">單號</th><th scope="col">摘要</th><th scope="col">入帳日</th><th scope="col" class="number">借方總額</th></tr></thead><tbody>
+{% for item in page %}<tr><td><a href="{% url 'finance:journal-detail' item.pk %}">{{ item.number }}</a></td><td class="wrap">{{ item.memo }}</td><td>{{ item.booked_on|date:'Y/m/d' }}</td><td class="number">{{ item.total }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><strong>查無傳票</strong></div>{% endif %}{% include 'inventory/pagination.html' %}</section>
+{% endblock %}

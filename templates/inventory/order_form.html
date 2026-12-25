@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
-{% block title %}新增{{ kind.label }}{% endblock %}
+{% block title %}{% if order %}修改 {{ order.number }}{% else %}新增{{ kind.label }}{% endif %}{% endblock %}
 {% block content %}
-<header class="page-top"><div><a class="back" href="{% url 'order-list' kind %}">← 返回單據一覽</a><h1>新增{{ kind.label }}</h1></div></header>
+<header class="page-top"><div><a class="back" href="{% if order %}{% url 'order-detail' order.pk %}{% else %}{% url 'order-list' kind %}{% endif %}">← 返回</a><h1>{% if order %}修改 {{ order.number }}{% else %}新增{{ kind.label }}{% endif %}</h1></div></header>
 {% if not form.fields.partner.queryset.exists or not form.fields.warehouse.queryset.exists or not lines.empty_form.fields.product.queryset.exists %}
 <p class="notice">新增單據前，請建立商品、倉庫及對應的往來對象。 <a href="{% url 'master-list' 'products' %}">開啟基本資料</a></p>
 {% endif %}
@@ -16,7 +16,7 @@
   </div>
   <template data-order-template>{% include 'inventory/order_line_form.html' with line=lines.empty_form %}</template>
   <div class="actions"><button class="button" type="button" data-add-line>＋ 新增明細</button></div>
-  <div class="actions form-actions"><button class="button primary" type="submit">建立{{ kind.label }}</button><a class="button" href="{% url 'order-list' kind %}">取消</a></div>
+  <div class="actions form-actions"><button class="button primary" type="submit">儲存草稿</button><a class="button" href="{% if order %}{% url 'order-detail' order.pk %}{% else %}{% url 'order-list' kind %}{% endif %}">取消</a></div>
 </form>
 </section>
 {% endblock %}

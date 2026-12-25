@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from inventory.demo import approve_for_demo, demo_reviewer
 from inventory.models import Movement, Order, Partner, Product, Warehouse
 from inventory.services import close_order, create_order, enter_stock, post_order, transfer_stock
 
@@ -30,6 +31,7 @@ class Command(BaseCommand):
         notebook = Product.objects.create(sku="DEMO-NB-01", name="方格筆記本", unit="本", minimum=35)
         pen = Product.objects.create(sku="DEMO-PEN-01", name="細字墨水筆", unit="支", minimum=20)
         folder = Product.objects.create(sku="DEMO-FLD-01", name="牛皮文件夾", unit="個", minimum=10)
+        reviewer = demo_reviewer()
 
         for product, qty in ((notebook, 12), (pen, 40), (folder, 12)):
             enter_stock(
@@ -40,6 +42,7 @@ class Command(BaseCommand):
             kind=Order.Kind.PURCHASE, partner=supplier, warehouse=main, note="展示｜第一批採購",
             lines=[{"product": notebook, "quantity": 40, "unit_price": Decimal("45.00")}], user=user,
         )
+        purchase = approve_for_demo(purchase, user, reviewer)
         post_order(
             order=purchase, mode="fulfill", quantities={purchase.lines.get().pk: 24},
             note="展示｜首批到貨 24 本", user=user,
@@ -48,6 +51,7 @@ class Command(BaseCommand):
             kind=Order.Kind.SALE, partner=customer, warehouse=main, note="展示｜批發出貨",
             lines=[{"product": notebook, "quantity": 8, "unit_price": Decimal("80.00")}], user=user,
         )
+        sale = approve_for_demo(sale, user, reviewer)
         sale_line = sale.lines.get()
         post_order(order=sale, mode="fulfill", quantities={sale_line.pk: 6}, note="展示｜分批出貨", user=user)
         post_order(order=sale, mode="return", quantities={sale_line.pk: 1}, note="展示｜拆單退回一件良品", user=user)

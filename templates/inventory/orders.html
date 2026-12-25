@@ -9,6 +9,9 @@
 <form class="filters" method="get">
   <input aria-label="搜尋單號或往來對象" name="q" value="{{ search }}" placeholder="單號或往來對象">
   <label class="checkbox"><input type="checkbox" name="pending" value="1" {% if request.GET.pending == '1' %}checked{% endif %}> 待過帳</label>
+  <select name="review" aria-label="簽核狀態"><option value="">所有簽核狀態</option>
+  {% for value, label in reviews %}<option value="{{ value }}" {% if review == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
   <button class="button compact" type="submit">篩選</button>
 </form></div>
 {% if page.object_list %}<div class="table-scroll"><table><thead><tr><th scope="col">單號</th><th scope="col">往來對象</th><th scope="col">倉庫</th><th scope="col">建立時間</th><th scope="col">狀態</th></tr></thead><tbody>

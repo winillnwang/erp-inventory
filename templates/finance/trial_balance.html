@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}財務總帳{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>財務總帳</h1><p class="subtitle">跨科目檢查借貸與期末餘額，查回傳票和來源單據。</p></div>
+<a class="button" href="{% querystring format='csv' %}">匯出 CSV</a></header>
+{% include 'finance/tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>試算表</h2><form method="get" class="filters">{{ form.as_div }}<button class="button compact">套用期間</button></form></div>
+<div class="table-scroll"><table><thead><tr>{% for label in columns %}<th scope="col" {% if forloop.counter > 2 %}class="number"{% endif %}>{{ label }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows %}<tr>{% for value in row %}<td {% if forloop.counter > 2 %}class="number"{% endif %}>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+<tfoot><tr><th scope="row" colspan="2">合計</th>{% for value in totals %}<td class="number">{{ value }}</td>{% endfor %}</tr></tfoot></table></div>
+<p class="panel-note">結算日 {{ end|date:'Y/m/d' }} · {% if balanced %}<span class="tag good">借貸平衡</span>{% else %}<span class="tag attention">待查差異</span>{% endif %} · 正數為借餘，負數為貸餘。</p></section>
+{% endblock %}

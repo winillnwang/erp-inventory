@@ -3,11 +3,14 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import BigIntegerField, Exists, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import BigIntegerField, Case, Exists, F, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+
+from finance.models import Invoice
+from manufacturing.models import WorkOrder
 
 from . import forms, services
 from .models import Movement, Order, OrderLine, Partner, Product, StockBalance, Transfer, Warehouse
@@ -48,7 +51,7 @@ def stock_products(warehouse=None):
 
 def movement_log():
     return Movement.objects.select_related(
-        "balance__product", "balance__warehouse", "line__order", "created_by", "transfer"
+        "balance__product", "balance__warehouse", "line__order", "created_by", "transfer", "batch__order"
     )
 
 
@@ -60,11 +63,22 @@ def paginate(request, items):
 def dashboard(request):
     orders = orders_with_status()
     low_stock = stock_products().filter(on_hand__lt=F("minimum"))
+    accounting = None
+    if request.user.has_perm("finance.view_account"):
+        balance = F("total") - F("settled")
+        amounts = Invoice.objects.order_by().values("order__kind").annotate(
+            outstanding=Sum(Case(When(kind=Invoice.Kind.CREDIT, then=-balance), default=balance))
+        )
+        accounting = {row["order__kind"]: row["outstanding"] for row in amounts}
     return render(request, "inventory/dashboard.html", {
         "active": "dashboard", "products": Product.objects.count(),
-        "pending_purchase": orders.filter(kind=Order.Kind.PURCHASE, pending=True, closed_at__isnull=True).count(),
-        "pending_sale": orders.filter(kind=Order.Kind.SALE, pending=True, closed_at__isnull=True).count(),
+        "pending_purchase": orders.filter(kind=Order.Kind.PURCHASE, review=Order.Review.APPROVED, pending=True, closed_at__isnull=True).count(),
+        "pending_sale": orders.filter(kind=Order.Kind.SALE, review=Order.Review.APPROVED, pending=True, closed_at__isnull=True).count(),
         "low_count": low_stock.count(), "low_stock": low_stock[:6], "recent": orders[:6],
+        "review_purchase": orders.filter(kind=Order.Kind.PURCHASE, review=Order.Review.PENDING).count(),
+        "review_sale": orders.filter(kind=Order.Kind.SALE, review=Order.Review.PENDING).count(),
+        "work_in_progress": WorkOrder.objects.filter(status=WorkOrder.Status.RELEASED).count(),
+        "accounting": accounting, "has_finance": accounting is not None,
     })
 
 
@@ -80,20 +94,42 @@ def order_list(request, kind):
             filters |= Q(pk=int(number))
         orders = orders.filter(filters)
     if request.GET.get("pending") == "1":
-        orders = orders.filter(pending=True, closed_at__isnull=True)
+        orders = orders.filter(review=Order.Review.APPROVED, pending=True, closed_at__isnull=True)
+    review = request.GET.get("review", "")
+    if review in Order.Review.values:
+        orders = orders.filter(review=review)
     return render(request, "inventory/orders.html", {
         "active": kind, "kind": kind, "page": paginate(request, orders), "search": search,
         "can_create": request.user.has_perm(services.create_permission(kind)),
+        "review": review, "reviews": Order.Review.choices,
     })
 
 
 @erp_access
 def order_create(request, kind):
-    kind = order_kind(kind)
+    return order_editor(request, order_kind(kind))
+
+
+@erp_access
+def order_edit(request, pk):
+    order = get_object_or_404(Order, pk=pk)
+    if not services.can_own_draft(order, request.user):
+        raise PermissionDenied
+    if order.review not in services.EDITABLE_REVIEWS:
+        return redirect("order-detail", pk=pk)
+    return order_editor(request, Order.Kind(order.kind), order=order)
+
+
+def order_editor(request, kind, *, order=None):
     require_access(request.user, services.create_permission(kind))
     data = request.POST if request.method == "POST" else None
-    form = forms.OrderForm(data, kind=kind)
-    lines = forms.OrderLines(data, prefix="items", initial=[{"quantity": 1, "unit_price": 0}])
+    if order:
+        form = forms.OrderDraftForm(data, kind=kind, instance=order, initial={"version": order.version})
+        initial = list(order.lines.values("product", "quantity", "unit_price"))
+    else:
+        form = forms.OrderForm(data, kind=kind)
+        initial = [{"quantity": 1, "unit_price": 0}]
+    lines = forms.OrderLines(data, prefix="items", initial=initial)
     if request.method == "POST":
         form_valid = form.is_valid()
         lines_valid = lines.is_valid()
@@ -103,14 +139,17 @@ def order_create(request, kind):
                 for row in lines if row.cleaned_data and not row.cleaned_data.get("DELETE")
             ]
             try:
-                order = services.create_order(kind=kind, lines=rows, user=request.user, **form.cleaned_data)
+                if order:
+                    order = services.edit_order(order=order, lines=rows, user=request.user, **form.cleaned_data)
+                else:
+                    order = services.create_order(kind=kind, lines=rows, user=request.user, **form.cleaned_data)
             except services.InventoryError as error:
                 form.add_error(None, str(error))
             else:
-                messages.success(request, f"{order.number} 已建立。")
+                messages.success(request, f"{order.number} 草稿已儲存。")
                 return redirect("order-detail", pk=order.pk)
     return render(request, "inventory/order_form.html", {
-        "active": kind, "kind": kind, "form": form, "lines": lines,
+        "active": kind, "kind": kind, "form": form, "lines": lines, "order": order,
     })
 
 
@@ -121,11 +160,42 @@ def order_detail(request, pk):
     return render(request, "inventory/order_detail.html", {
         "active": order.kind, "order": order, "lines": lines,
         "can_return": any(line.returnable for line in lines),
-        "can_close": order.pending and not order.closed_at and request.user.has_perm(
+        "can_close": order.review == Order.Review.APPROVED and order.pending and not order.closed_at and request.user.has_perm(
             services.create_permission(order.kind)
         ),
+        "can_edit": order.review in services.EDITABLE_REVIEWS and services.can_own_draft(order, request.user),
+        "can_review": order.review == Order.Review.PENDING and services.can_review_order(order, request.user),
+        "can_void": order.review in services.REVIEW_TRANSITIONS["void"][0] and services.can_own_draft(order, request.user),
+        "events": order.events.select_related("created_by"),
         "total": sum(line.subtotal for line in lines),
         "movements": movement_log().filter(line__order=order),
+        "invoices": order.invoices.select_related("order") if request.user.has_perm("finance.view_account") else (),
+    })
+
+
+@erp_access
+def order_review(request, pk, action):
+    order = get_object_or_404(Order, pk=pk)
+    if action not in services.REVIEW_TRANSITIONS:
+        raise Http404
+    allowed = services.can_review_order if action in ("approve", "return") else services.can_own_draft
+    if not allowed(order, request.user):
+        raise PermissionDenied
+    form = forms.OrderReviewForm(
+        request.POST if request.method == "POST" else None, initial={"version": order.version}
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            updated = services.review_order(order=order, action=action, user=request.user, **form.cleaned_data)
+        except services.InventoryError as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, f"{order.number} · {updated.get_review_display()}。")
+            return redirect("order-detail", pk=pk)
+    title = {"submit": "送交簽核", "approve": "核准單據", "return": "退回修改", "void": "作廢單據"}[action]
+    return render(request, "inventory/form.html", {
+        "active": order.kind, "form": form, "title": title, "subtitle": order.number,
+        "back": reverse("order-detail", args=[pk]), "submit": title,
     })
 
 
@@ -139,7 +209,7 @@ def order_posting(request, pk, mode):
     title = posting[0].label
     data = request.POST if request.method == "POST" else None
     lines = order.lines.select_related("product")
-    if order.closed_at and mode == "fulfill":
+    if order.review != Order.Review.APPROVED or (order.closed_at and mode == "fulfill"):
         lines = lines.none()
     form = forms.PostingForm(data, lines=lines, mode=mode)
     if request.method == "POST" and form.is_valid():
@@ -177,7 +247,7 @@ def order_close(request, pk):
     return render(request, "inventory/form.html", {
         "active": order.kind, "title": "結束未完成數量", "subtitle": order.number,
         "form": form, "back": reverse("order-detail", args=[order.pk]),
-        "submit": "確認結單" if order.pending and not order.closed_at else None,
+        "submit": "確認結單" if order.review == Order.Review.APPROVED and order.pending and not order.closed_at else None,
         "hint": "結單後停止收貨或出貨，已過帳品項仍可退貨。",
     })
 
@@ -263,6 +333,9 @@ def stock_entry(request, product_id, warehouse_id):
 @erp_access
 def movement_list(request):
     movements = movement_log()
+    movement_id = request.GET.get("movement", "")
+    if movement_id.isascii() and movement_id.isdecimal() and len(movement_id) <= 18:
+        movements = movements.filter(pk=int(movement_id))
     warehouse = request.GET.get("warehouse", "")
     warehouses = list(Warehouse.objects.all())
     if warehouse in {str(item.pk) for item in warehouses}:

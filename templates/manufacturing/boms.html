@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}物料清單{% endblock %}
+{% block content %}
+<header class="page-top"><div><h1>物料清單</h1><p class="subtitle">查詢成品的 BOM 版本及單位用量。</p></div>
+{% if perms.manufacturing.add_bom %}<a class="button primary" href="{% url 'mfg:bom-create' %}">＋ 新增 BOM</a>{% endif %}</header>
+{% include 'manufacturing/tabs.html' %}
+<section class="panel"><div class="panel-top"><h2>BOM 版本</h2>
+<form method="get" class="filters"><input name="q" value="{{ search }}" placeholder="商品編號或名稱" aria-label="商品搜尋"><button class="button compact">搜尋</button></form></div>
+{% if page.object_list %}<div class="table-scroll"><table>
+<thead><tr><th scope="col">成品</th><th scope="col">版本</th><th scope="col">備註</th></tr></thead>
+<tbody>{% for item in page %}<tr><td><a href="{% url 'mfg:bom-detail' item.pk %}">{{ item.product }}</a></td><td>{{ item.version }}</td><td class="wrap">{{ item.note|default:"—" }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<div class="empty"><strong>查無 BOM</strong></div>{% endif %}{% include 'inventory/pagination.html' %}</section>
+{% endblock %}

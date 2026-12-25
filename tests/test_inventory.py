@@ -8,6 +8,7 @@ from django.db import close_old_connections
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from inventory.demo import approve_for_demo, demo_reviewer
 from inventory.models import Movement, Order, Partner, Product, StockBalance, Transfer, Warehouse
 from inventory.services import InventoryError, post_order
 
@@ -43,6 +44,8 @@ def add_order(api, masters, kind, quantities):
         "lines": [{"product": item.pk, "quantity": qty, "unit_price": "12.50"} for item, qty in quantities],
     }, format="json")
     assert response.status_code == 201, response.data
+    order = Order.objects.get(pk=response.data["id"])
+    approve_for_demo(order, order.created_by, demo_reviewer())
     return response.data
 
 
@@ -120,6 +123,7 @@ def test_browser_pages_and_form_actions(client, operator, masters):
     })
     assert response.status_code == 302
     order = Order.objects.get()
+    approve_for_demo(order, operator, demo_reviewer())
     line = order.lines.get()
     assert client.get(response.url).status_code == 200
     path = reverse("order-post-form", args=[order.pk, "fulfill"])

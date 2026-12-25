@@ -19,6 +19,8 @@
       <a href="{% url 'order-list' 'purchase' %}" {% if active == 'purchase' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⇥</span>採購管理</a>
       <a href="{% url 'order-list' 'sale' %}" {% if active == 'sale' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⇤</span>銷售管理</a>
       <a href="{% url 'stock-list' %}" {% if active == 'stock' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▤</span>庫存管理</a>
+      <a href="{% url 'mfg:work-orders' %}" {% if active == 'manufacturing' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▧</span>製造管理</a>
+      {% if perms.finance.view_account %}<a href="{% url 'finance:trial-balance' %}" {% if active == 'finance' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◈</span>財務總帳</a>{% endif %}
       <a href="{% url 'master-list' 'products' %}" {% if active == 'master' %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◇</span>基本資料</a>
     </div>
   </nav>

@@ -6,11 +6,11 @@ from .services import available_to_post
 
 
 class ProductForm(forms.ModelForm):
-    immutable_fields = ("sku", "unit")
+    immutable_fields = ("sku", "unit", "standard_cost", "kind")
 
     class Meta:
         model = Product
-        fields = ("sku", "name", "unit", "minimum")
+        fields = ("sku", "name", "kind", "unit", "minimum", "standard_cost")
 
 
 class PartnerForm(forms.ModelForm):
@@ -46,6 +46,15 @@ class OrderLineForm(forms.ModelForm):
 
 
 OrderLines = formset_factory(OrderLineForm, extra=0, min_num=1, max_num=50, absolute_max=100, validate_min=True, validate_max=True, can_delete=True)
+
+
+class OrderDraftForm(OrderForm):
+    version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+
+class OrderReviewForm(forms.Form):
+    version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+    note = forms.CharField(label="簽核備註", max_length=300, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
 
 class PostingForm(forms.Form):

@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="製造作業">
+  <a href="{% url 'mfg:work-orders' %}" {% if request.resolver_match.url_name == 'work-orders' %}aria-current="page"{% endif %}>製令</a>
+  <a href="{% url 'mfg:boms' %}" {% if request.resolver_match.url_name == 'boms' %}aria-current="page"{% endif %}>物料清單</a>
+</nav>

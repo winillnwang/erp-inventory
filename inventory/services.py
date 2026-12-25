@@ -1,8 +1,9 @@
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from .models import Movement, Order, OrderLine, Partner, StockBalance, Transfer
+from .models import Movement, Order, OrderEvent, OrderLine, Partner, StockBalance, Transfer
 
 
 class InventoryError(Exception):
@@ -17,8 +18,7 @@ def available_to_post(line, mode):
     return line.remaining if mode == "fulfill" else line.returnable
 
 
-@transaction.atomic
-def create_order(*, kind, partner, warehouse, note, lines, user):
+def validate_draft(kind, partner, lines):
     partner_kind = {
         Order.Kind.PURCHASE: Partner.Kind.SUPPLIER,
         Order.Kind.SALE: Partner.Kind.CUSTOMER,
@@ -29,10 +29,90 @@ def create_order(*, kind, partner, warehouse, note, lines, user):
         raise InventoryError("單據須有 1 到 50 筆商品。")
     if len({line["product"].pk for line in lines}) != len(lines):
         raise InventoryError("同一商品請合併為一筆明細。")
+
+
+def record_order_event(order, action, user, note=""):
+    OrderEvent.objects.create(
+        order=order, action=action, version=order.version, note=note, created_by=user,
+        snapshot={
+            "review": order.review, "partner": order.partner_id, "warehouse": order.warehouse_id,
+            "note": order.note, "lines": [
+                {"sku": item.product.sku, "qty": item.quantity, "unit_price": str(item.unit_price)}
+                for item in order.lines.select_related("product")
+            ],
+        },
+    )
+
+
+@transaction.atomic
+def create_order(*, kind, partner, warehouse, note, lines, user):
+    validate_draft(kind, partner, lines)
     order = Order.objects.create(
         kind=kind, partner=partner, warehouse=warehouse, note=note, created_by=user
     )
     OrderLine.objects.bulk_create([OrderLine(order=order, **line) for line in lines])
+    record_order_event(order, OrderEvent.Action.CREATED, user)
+    return order
+
+
+EDITABLE_REVIEWS = (Order.Review.DRAFT, Order.Review.RETURNED)
+REVIEW_TRANSITIONS = {
+    "submit": (EDITABLE_REVIEWS, Order.Review.PENDING),
+    "approve": ((Order.Review.PENDING,), Order.Review.APPROVED),
+    "return": ((Order.Review.PENDING,), Order.Review.RETURNED),
+    "void": ((*EDITABLE_REVIEWS, Order.Review.PENDING), Order.Review.VOIDED),
+}
+
+
+def can_own_draft(order, user):
+    return user.has_perm(create_permission(order.kind)) and (user.is_superuser or order.created_by_id == user.pk)
+
+
+def can_review_order(order, user):
+    return (
+        user.has_perm("inventory.review_order")
+        and order.created_by_id != user.pk
+        and not order.events.filter(
+            version=order.version, action=OrderEvent.Action.SUBMIT, created_by=user,
+        ).exists()
+    )
+
+
+@transaction.atomic
+def edit_order(*, order, version, partner, warehouse, note, lines, user):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if not can_own_draft(order, user):
+        raise PermissionDenied
+    if order.version != version or order.review not in EDITABLE_REVIEWS:
+        raise InventoryError("單據版本或狀態已變動，請重新開啟。")
+    validate_draft(order.kind, partner, lines)
+    order.lines.all().delete()
+    OrderLine.objects.bulk_create([OrderLine(order=order, **line) for line in lines])
+    order.partner = partner
+    order.warehouse = warehouse
+    order.note = note
+    order.version += 1
+    order.save(update_fields=["partner", "warehouse", "note", "version"])
+    record_order_event(order, OrderEvent.Action.EDITED, user)
+    return order
+
+
+@transaction.atomic
+def review_order(*, order, action, version, note, user):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    reviewer_action = action in ("approve", "return")
+    allowed = can_review_order(order, user) if reviewer_action else can_own_draft(order, user)
+    if not allowed:
+        raise PermissionDenied
+    transition = REVIEW_TRANSITIONS.get(action)
+    if not transition or order.review not in transition[0] or order.version != version:
+        raise InventoryError("單據版本或狀態已變動，請重新開啟。")
+    if action in ("return", "void") and not note:
+        raise InventoryError("退回或作廢須填寫原因。")
+    order.review = transition[1]
+    order.version += 1
+    order.save(update_fields=["review", "version"])
+    record_order_event(order, action, user, note)
     return order
 
 
@@ -43,7 +123,7 @@ def locked_balance(product_id, warehouse_id):
     return balance
 
 
-def record_movement(*, balance, kind, delta, note, user, line=None, transfer=None):
+def record_movement(*, balance, kind, delta, note, user, line=None, transfer=None, batch=None):
     resulting_quantity = balance.quantity + delta
     if resulting_quantity < 0:
         raise InventoryError(f"庫存不足。目前有 {balance.quantity}，本次需扣除 {-delta}。")
@@ -51,10 +131,15 @@ def record_movement(*, balance, kind, delta, note, user, line=None, transfer=Non
         raise InventoryError("庫存超出系統可記錄的數量。")
     balance.quantity = resulting_quantity
     balance.save(update_fields=["quantity"])
-    return Movement.objects.create(
-        balance=balance, line=line, transfer=transfer, kind=kind, delta=delta,
-        resulting_quantity=resulting_quantity, note=note, created_by=user,
+    movement = Movement.objects.create(
+        balance=balance, line=line, transfer=transfer, batch=batch, kind=kind, delta=delta,
+        unit_cost=balance.product.standard_cost, resulting_quantity=resulting_quantity, note=note, created_by=user,
     )
+    if batch is None:
+        from finance.services import post_stock_movement
+
+        post_stock_movement(movement)
+    return movement
 
 
 POSTING_KINDS = {
@@ -70,6 +155,8 @@ def post_order(*, order, mode, quantities, note, user):
     if not quantities:
         raise InventoryError("請輸入至少一筆過帳數量。")
     order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.review != Order.Review.APPROVED:
+        raise InventoryError("單據核准後才可收出貨或退貨。")
     if order.closed_at and mode == "fulfill":
         raise InventoryError("此單據已結單，可依原過帳數量辦理退貨。")
     kind, direction = POSTING_KINDS[order.kind, mode]
@@ -99,6 +186,8 @@ def post_order(*, order, mode, quantities, note, user):
 @transaction.atomic
 def close_order(*, order, note, user):
     order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.review != Order.Review.APPROVED:
+        raise InventoryError("單據核准後才可結單。")
     if order.closed_at or not order.lines.filter(quantity__gt=F("fulfilled")).exists():
         raise InventoryError("此單據已完成或已結單。")
     order.closed_at = timezone.now()

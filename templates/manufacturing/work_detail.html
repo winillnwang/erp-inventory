@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}{{ order.number }}{% endblock %}
+{% block content %}
+<header class="page-top"><div><a class="back" href="{% url 'mfg:work-orders' %}">← 製令一覽</a><h1>{{ order.number }}</h1>
+<p class="subtitle">{{ order.bom.product }} · {{ order.warehouse }} · 預計 {{ order.due_on|date:'Y/m/d' }}</p></div><div class="actions">
+{% if perms.manufacturing.release_workorder %}
+  {% if order.status == 'draft' or order.status == 'released' %}<a class="button" href="{% url 'mfg:work-action' order.pk 'cancel' %}">結束剩餘製令</a>{% endif %}
+  {% if order.status == 'draft' %}<a class="button primary" href="{% url 'mfg:work-action' order.pk 'release' %}">發放製令</a>{% endif %}
+{% endif %}
+{% if order.status == 'released' and perms.manufacturing.post_production %}<a class="button primary" href="{% url 'mfg:batch-create' order.pk %}">完工過帳</a>{% endif %}
+</div></header>
+<div class="metrics">
+  <div class="metric"><span class="metric-label">計畫數量</span><strong>{{ order.planned }}</strong></div>
+  <div class="metric"><span class="metric-label">已完工</span><strong>{{ order.produced }}</strong></div>
+  <div class="metric"><span class="metric-label">未完工</span><strong>{{ order.remaining }}</strong></div>
+  <div class="metric"><span class="metric-label">狀態</span><strong>{{ order.get_status_display }}</strong></div>
+</div>
+<section class="panel"><div class="panel-top"><h2>物料需求</h2><a href="{% url 'mfg:bom-detail' order.bom_id %}">BOM {{ order.bom.version }}</a></div>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">物料</th><th scope="col" class="number">每件用量</th><th scope="col" class="number">剩餘需求</th><th scope="col" class="number">倉庫現存</th><th scope="col" class="number">缺料</th></tr></thead>
+<tbody>{% for line, needed, available, short in materials %}<tr><td>{{ line.material }}</td><td class="number">{{ line.per_unit }}</td><td class="number">{{ needed }}</td><td class="number">{{ available }}</td><td class="number">{% if short %}<span class="tag attention">{{ short }}</span>{% else %}0{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div></section>
+<section class="panel"><div class="panel-top"><h2>完工批次</h2></div>
+{% if batches %}<div class="table-scroll"><table>
+<thead><tr><th scope="col">批次</th><th scope="col">過帳時間</th><th scope="col">操作者</th><th scope="col" class="number">完工數量</th></tr></thead>
+<tbody>{% for batch in batches %}<tr><td><a href="{% url 'mfg:batch-detail' batch.pk %}">{{ batch.number }}</a></td><td>{{ batch.created_at|date:'Y/m/d H:i' }}</td><td>{{ batch.created_by }}</td><td class="number">{{ batch.quantity }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<div class="empty"><strong>尚無完工批次</strong></div>{% endif %}</section>
+<section class="panel"><div class="panel-top"><h2>製令歷程</h2></div><div class="table-scroll"><table>
+<thead><tr><th scope="col">結果</th><th scope="col">時間</th><th scope="col">操作者</th><th scope="col">備註</th></tr></thead>
+<tbody>{% for event in events %}<tr><td>{{ event.get_status_display }}</td><td>{{ event.created_at|date:'Y/m/d H:i' }}</td><td>{{ event.created_by }}</td><td class="wrap">{{ event.note|default:"—" }}</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

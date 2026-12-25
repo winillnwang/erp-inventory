@@ -1,4 +1,5 @@
 from django.db import IntegrityError
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -30,6 +31,8 @@ def perform_operation(operation, **kwargs):
         return operation(**kwargs)
     except services.InventoryError as error:
         raise ValidationError({"detail": str(error)}) from error
+    except DjangoPermissionDenied as error:
+        raise PermissionDenied() from error
 
 
 class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -61,7 +64,7 @@ class MasterViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, InventoryV
 
 
 class ProductViewSet(MasterViewSet):
-    immutable_fields = ("sku", "unit")
+    immutable_fields = ("sku", "unit", "standard_cost", "kind")
     queryset = Product.objects.all()
     serializer_class = serializers.ProductSerializer
 
@@ -87,6 +90,22 @@ class OrderViewSet(mixins.CreateModelMixin, InventoryViewSet):
         require_permission(request.user, services.create_permission(serializer.validated_data["kind"]))
         order = perform_operation(services.create_order, user=request.user, **serializer.validated_data)
         return Response(self.get_serializer(order).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(request=serializers.OrderDraftSerializer, responses={200: serializers.OrderSerializer})
+    @action(detail=True, methods=["put"])
+    def draft(self, request, pk=None):
+        serializer = serializers.OrderDraftSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = perform_operation(services.edit_order, order=self.get_object(), user=request.user, **serializer.validated_data)
+        return Response(self.get_serializer(order).data)
+
+    @extend_schema(request=serializers.OrderReviewSerializer, responses={200: serializers.OrderSerializer})
+    @action(detail=True, methods=["post"])
+    def review(self, request, pk=None):
+        serializer = serializers.OrderReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = perform_operation(services.review_order, order=self.get_object(), user=request.user, **serializer.validated_data)
+        return Response(self.get_serializer(order).data)
 
     @extend_schema(
         request=serializers.PostingSerializer,
